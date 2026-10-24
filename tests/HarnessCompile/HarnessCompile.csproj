@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <UnityVersion Condition="'$(UnityVersion)' == ''">2022.3.62f3</UnityVersion>
+    <UnityManaged>C:/Program Files/Unity/Hub/Editor/$(UnityVersion)/Editor/Data/Managed</UnityManaged>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../harness/Assets/**/*.cs" />
+    <ProjectReference Include="../../src/RuntimeBundles/RuntimeBundles.csproj" />
+    <Reference Include="$(UnityManaged)/UnityEngine/UnityEngine.*.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine/UnityEditor.*.dll" />
+  </ItemGroup>
+</Project>

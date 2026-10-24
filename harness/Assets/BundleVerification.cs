@@ -1,0 +1,97 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using RuntimeBundles;
+using UnityEngine;
+
+public sealed class BundleVerification : MonoBehaviour
+{
+    [Serializable] public sealed class CaseResult
+    {
+        public string name;
+        public bool passed;
+        public string error;
+        public int bundleBytes;
+    }
+    [Serializable] public sealed class RunResult
+    {
+        public string unityVersion;
+        public string platform;
+        public string graphicsApi;
+        public string startedUtc;
+        public bool passed;
+        public List<CaseResult> cases = new List<CaseResult>();
+    }
+
+    private IEnumerator Start()
+    {
+        string resultPath = Argument("--results");
+        if (string.IsNullOrEmpty(resultPath)) { Debug.LogError("Missing --results argument"); Application.Quit(2); yield break; }
+        var result = new RunResult
+        {
+            unityVersion = Application.unityVersion,
+            platform = Application.platform.ToString(),
+            graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
+            startedUtc = DateTime.UtcNow.ToString("O")
+        };
+        var cases = new[]
+        {
+            new[] { Text("assets/hello.txt", "hello", "Generated inside a standalone player") },
+            new[] { Text("assets/unicode.txt", "unicode", "Hello \u4e16\u754c \ud83c\udf0d \u00e9\nsecond line\0end") },
+            new[] { new TextAssetData("assets/empty.bytes", "empty", new byte[0]) },
+            new[] { new TextAssetData("assets/binary.bytes", "binary", Enumerable.Range(0, 256).Select(x => (byte)x).ToArray()) },
+            new[] { Text("assets/one.txt", "one", "first"), Text("assets/two.txt", "two", "second"), Text("assets/three.txt", "three", "third") },
+            new[] { Text("Assets\\MixedCase.TXT", "mixed", "normalized address") }
+        };
+        string[] names = { "text", "unicode", "empty", "binary", "multiple-assets", "normalized-address" };
+        for (int i = 0; i < cases.Length; i++)
+        {
+            var check = new CaseResult { name = names[i] };
+            result.cases.Add(check);
+            byte[] bytes = null;
+            try { bytes = TextBundleBuilder.Build(Application.unityVersion, "generated-" + i, cases[i]); check.bundleBytes = bytes.Length; }
+            catch (Exception ex) { check.error = ex.ToString(); }
+            if (bytes == null) continue;
+            AssetBundleCreateRequest request = null;
+            try { request = AssetBundle.LoadFromMemoryAsync(bytes); }
+            catch (Exception ex) { check.error = ex.ToString(); }
+            if (request == null) continue;
+            yield return request;
+            AssetBundle bundle = request.assetBundle;
+            try
+            {
+                if (bundle == null) throw new Exception("Unity rejected the generated bundle.");
+                string[] actualNames = bundle.GetAllAssetNames();
+                if (!actualNames.OrderBy(x => x).SequenceEqual(cases[i].Select(a => a.Address).OrderBy(x => x)))
+                    throw new Exception("Asset address table mismatch: " + string.Join(", ", actualNames));
+                foreach (TextAssetData expected in cases[i])
+                {
+                    TextAsset actual = bundle.LoadAsset<TextAsset>(expected.Address);
+                    if (actual == null) throw new Exception("Missing asset: " + expected.Address);
+                    if (actual.name != expected.Name) throw new Exception("Object name mismatch: " + actual.name);
+                    if (!actual.bytes.SequenceEqual(expected.Bytes)) throw new Exception("Payload mismatch: " + expected.Address);
+                }
+                check.passed = true;
+            }
+            catch (Exception ex) { check.error = ex.ToString(); Debug.LogException(ex); }
+            finally { if (bundle != null) bundle.Unload(true); }
+        }
+        result.passed = result.cases.All(c => c.passed);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
+        File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));
+        Debug.Log("RUNTIME_BUNDLES_RESULT: " + (result.passed ? "PASS" : "FAIL"));
+        Application.Quit(result.passed ? 0 : 1);
+    }
+
+    private static TextAssetData Text(string address, string name, string text)
+    { return new TextAssetData(address, name, Encoding.UTF8.GetBytes(text)); }
+    private static string Argument(string name)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == name) return args[i + 1];
+        return null;
+    }
+}
