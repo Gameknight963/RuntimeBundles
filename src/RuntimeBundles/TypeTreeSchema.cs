@@ -47,6 +47,38 @@ namespace RuntimeBundles
                     new TypeTreeSchema("pair", "data", -1, 0x8000, 1, String("first"), String("second"))));
         }
 
+        public static TypeTreeSchema VideoClip()
+        {
+            return new TypeTreeSchema("VideoClip", "Base", -1, 0x8000, 1,
+                String("m_Name", 0x88001, 0x84001, 0x80001), String("m_OriginalPath", 0xc001),
+                new TypeTreeSchema("unsigned int", "m_ProxyWidth", 4, 1),
+                new TypeTreeSchema("unsigned int", "m_ProxyHeight", 4, 1),
+                new TypeTreeSchema("unsigned int", "Width", 4, 1),
+                new TypeTreeSchema("unsigned int", "Height", 4, 1),
+                new TypeTreeSchema("unsigned int", "m_PixelAspecRatioNum", 4, 1),
+                new TypeTreeSchema("unsigned int", "m_PixelAspecRatioDen", 4, 1),
+                new TypeTreeSchema("double", "m_FrameRate", 8, 1),
+                new TypeTreeSchema("UInt64", "m_FrameCount", 8, 1),
+                new TypeTreeSchema("int", "m_Format", 4, 1),
+                VideoVector("m_AudioChannelCount", 0x4001, new TypeTreeSchema("UInt16", "data", 2, 1)),
+                VideoVector("m_AudioSampleRate", 0x4001, new TypeTreeSchema("unsigned int", "data", 4, 1)),
+                VideoVector("m_AudioLanguage", 0xc001, String("data", 0x8001)),
+                new TypeTreeSchema("vector", "m_VideoShaders", -1, 0xc000, 1,
+                    new TypeTreeSchema("Array", "Array", -1, 0x4000, 1,
+                        new TypeTreeSchema("int", "size", 4), Pointer("data", "PPtr<Shader>"))),
+                new TypeTreeSchema("StreamedResource", "m_ExternalResources", -1, 0x8000, 1,
+                    String("m_Source", 0x8001), new TypeTreeSchema("FileSize", "m_Offset", 8, 1),
+                    new TypeTreeSchema("UInt64", "m_Size", 8, 1)),
+                new TypeTreeSchema("bool", "m_HasSplitAlpha", 1), new TypeTreeSchema("bool", "m_sRGB", 1, 1));
+        }
+
+        private static TypeTreeSchema VideoVector(string name, uint arrayFlags, TypeTreeSchema element)
+        {
+            return new TypeTreeSchema("vector", name, -1, 0xc001, 1,
+                new TypeTreeSchema("Array", "Array", -1, arrayFlags, 1,
+                    new TypeTreeSchema("int", "size", 4, 1), element));
+        }
+
         private static TypeTreeSchema String(string name, uint flags = 0x8000, uint arrayFlags = 0x4001, uint elementFlags = 1)
         {
             return new TypeTreeSchema("string", name, -1, flags, 1,
@@ -55,9 +87,9 @@ namespace RuntimeBundles
                     new TypeTreeSchema("char", "data", 1, elementFlags)));
         }
 
-        private static TypeTreeSchema Pointer(string name)
+        private static TypeTreeSchema Pointer(string name, string pointerType = "PPtr<Object>")
         {
-            return new TypeTreeSchema("PPtr<Object>", name, 12, 0, 1,
+            return new TypeTreeSchema(pointerType, name, 12, 0, 1,
                 new TypeTreeSchema("int", "m_FileID", 4, 0x800001),
                 new TypeTreeSchema("SInt64", "m_PathID", 8, 0x800001));
         }

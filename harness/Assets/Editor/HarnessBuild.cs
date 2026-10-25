@@ -13,6 +13,22 @@ public static class HarnessBuild
         string output = Environment.GetEnvironmentVariable("RUNTIME_BUNDLES_PLAYER_OUTPUT");
         if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("Missing player output path.");
         Directory.CreateDirectory(Path.GetDirectoryName(output));
+        string referenceSource = "Assets/ReferenceVideo.mp4";
+        if (File.Exists(referenceSource))
+        {
+            var importer = (VideoClipImporter)AssetImporter.GetAtPath(referenceSource);
+            var settings = importer.defaultTargetSettings;
+            settings.enableTranscoding = false;
+            importer.defaultTargetSettings = settings;
+            importer.SaveAndReimport();
+            string referenceOutput = Path.Combine(Path.GetDirectoryName(output), "reference");
+            Directory.CreateDirectory(referenceOutput);
+            if (BuildPipeline.BuildAssetBundles(referenceOutput, new[] { new AssetBundleBuild
+            {
+                assetBundleName = "video.bundle", assetNames = new[] { referenceSource }
+            } }, BuildAssetBundleOptions.UncompressedAssetBundle, BuildTarget.StandaloneWindows64) == null)
+                throw new InvalidOperationException("Reference video bundle build failed.");
+        }
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         new GameObject("BundleVerification").AddComponent<BundleVerification>();
         EditorSceneManager.SaveScene(scene, "Assets/Verification.unity");

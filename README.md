@@ -1,7 +1,26 @@
 # RuntimeBundles
 
 Create Unity AssetBundles at runtime, including assets without public creation APIs.
-Early prototype: only TextAsset generation is implemented so far.
+Supports TextAsset generation and runtime VideoClip creation.
+
+## VideoClip
+
+```csharp
+VideoClip clip = VideoClips.Create(mp4Bytes, "intro");
+player.clip = clip;
+player.Play();
+
+// When finished:
+player.Stop();
+player.clip = null;
+VideoClips.Release(clip);
+```
+
+- Call creation and release on Unity's main thread.
+- The backing bundle stays loaded until release; release destroys the clip.
+- Current input support: non-fragmented H.264 MP4, with optional AAC-LC audio.
+- Current runtime target: Windows. Rotated tracks are rejected.
+- Ship `RuntimeBundles.dll` and `AssetsTools.NET.dll` with the mod.
 
 ## Run
 
@@ -26,12 +45,14 @@ dotnet run --project tests/FormatChecks
 
 - Generates uncompressed UnityFS bundles entirely in memory.
 - Uses AssetsTools.NET 3.0.5 to write new serialized files and bundles.
-- Creates fresh SerializedFile, AssetBundle, and TextAsset records.
-- Passes 729 format checks and six standalone cases per version.
+- Creates fresh SerializedFile, AssetBundle, TextAsset, and VideoClip records.
+- Passes 763 format checks and nine standalone cases per version.
 - Verified on all three default versions with Windows, Mono, and D3D11.
 - Uses SerializedFile v22 with embedded type trees. Other versions and platforms
   still need testing.
-- Next: VideoClip playback and Shader rendering.
+- Video tests cover decoded pixels, seeking, audio samples, concurrent clips,
+  fractional frame rates, and release. The harness loads the compiled DLL.
+- Next: Shader creation and rendering.
 
 The runtime library is in `src/RuntimeBundles`. The Unity harness is in
 `harness/Assets`; the runner creates separate projects and players under

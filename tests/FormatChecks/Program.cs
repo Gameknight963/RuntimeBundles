@@ -4,6 +4,30 @@ using AssetsTools.NET;
 using AssetsTools.NET.Extra;
 using RuntimeBundles;
 
+if (args.Length == 2 && args[0] == "--inspect-video")
+{
+    var inspector = new AssetsManager();
+    var input = inspector.LoadBundleFile(args[1]);
+    Console.WriteLine(string.Join("\n", input.file.BlockAndDirInfo.DirectoryInfos.Select(x => x.Name)));
+    var instance = inspector.LoadAssetsFileFromBundle(input, 0, false);
+    foreach (var info in instance.file.Metadata.AssetInfos)
+    {
+        var value = inspector.GetBaseField(instance, info);
+        Console.WriteLine($"{info.TypeId} {info.PathId}: {value["m_Name"].AsString}");
+        if (info.TypeId != 329) continue;
+        foreach (string name in new[] { "m_Format", "Width", "Height", "m_ProxyWidth", "m_ProxyHeight" })
+            Console.WriteLine($"{name}: {value[name].AsUInt}");
+        Console.WriteLine($"frames: {value["m_FrameCount"].AsULong}, fps: {value["m_FrameRate"].AsDouble}");
+        Console.WriteLine($"source: {value["m_ExternalResources"]["m_Source"].AsString}");
+        Console.WriteLine($"sRGB: {value["m_sRGB"].AsBool}");
+        Console.WriteLine($"channels: {string.Join(",", value["m_AudioChannelCount"]["Array"].Children.Select(x => x.AsUShort))}");
+        foreach (var shader in value["m_VideoShaders"]["Array"].Children)
+            Console.WriteLine($"shader: {shader["m_FileID"].AsInt}/{shader["m_PathID"].AsLong}");
+    }
+    inspector.UnloadAll();
+    return;
+}
+
 // This validates structure through AssetsTools.NET's reader. It does not claim
 // that Unity can instantiate the native objects; the player suite proves that.
 var random = new Random(73421);
@@ -81,6 +105,48 @@ Reject(() => new TextAssetData("", "x", Array.Empty<byte>()), "empty address");
 Reject(() => TextBundleBuilder.Build("2022.3.62f3", "x",
     new TextAssetData("Assets/X", "x", Array.Empty<byte>()),
     new TextAssetData("assets/x", "y", Array.Empty<byte>())), "duplicate normalized address");
+byte[] movie = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "red-blue.mp4"));
+var movieInfo = Mp4VideoInfo.Read(movie);
+Require(movieInfo.Width == 64 && movieInfo.Height == 48, "MP4 dimensions");
+Require(movieInfo.FrameCount == 60 && Math.Abs(movieInfo.FrameRate - 30) < 0.001, "MP4 frame timing");
+Require(movieInfo.AudioTracks.Count == 1 && movieInfo.AudioTracks[0].Channels == 2 &&
+    movieInfo.AudioTracks[0].SampleRate == 48000, "AAC audio configuration");
+var silentInfo = Mp4VideoInfo.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "silent.mp4")));
+Require(silentInfo.Width == 96 && silentInfo.Height == 64 && silentInfo.FrameCount == 24, "Silent video metadata");
+Require(Math.Abs(silentInfo.FrameRate - 24000.0 / 1001) < 0.00001 && silentInfo.AudioTracks.Count == 0,
+    "Fractional frame rate and absent audio");
+var monoInfo = Mp4VideoInfo.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "mono.mp4")));
+Require(monoInfo.AudioTracks.Count == 1 && monoInfo.AudioTracks[0].Channels == 1 && monoInfo.AudioTracks[0].SampleRate == 44100,
+    "AAC mono configuration overrides MP4 sample-entry channel count");
+foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
+{
+    byte[] videoBundle = VideoBundleBuilder.Build(version, "red-blue", movie);
+    string path = Path.Combine(artifactRoot, version + "-video.bundle");
+    File.WriteAllBytes(path, videoBundle);
+    var manager = new AssetsManager();
+    try
+    {
+        var bundle = manager.LoadBundleFile(new MemoryStream(videoBundle), path);
+        Require(bundle.file.BlockAndDirInfo.DirectoryInfos.Count == 2, "Video resource entry");
+        var file = manager.LoadAssetsFileFromBundle(bundle, 0, false);
+        var clip = manager.GetBaseField(file, file.file.GetAssetsOfType(329).Single());
+        Require(clip["m_Name"].AsString == "red-blue", "Serialized clip name");
+        Require(clip["Width"].AsUInt == 64 && clip["Height"].AsUInt == 48, "Serialized video dimensions");
+        Require(clip["m_FrameCount"].AsULong == 60 && clip["m_FrameRate"].AsDouble == 30, "Serialized frame timing");
+        Require(clip["m_AudioChannelCount"]["Array"].Children.Single().AsUShort == 2, "Serialized channel count");
+        var resource = bundle.file.BlockAndDirInfo.DirectoryInfos[1];
+        Require(clip["m_ExternalResources"]["m_Source"].AsString.EndsWith("/" + resource.Name), "Resource path");
+        Require(clip["m_ExternalResources"]["m_Size"].AsULong == (ulong)movie.Length, "Resource length");
+        bundle.file.DataReader.Position = resource.Offset;
+        Require(bundle.file.DataReader.ReadBytes((int)resource.DecompressedSize).SequenceEqual(movie), "Encoded video preserved");
+    }
+    finally { manager.UnloadAll(); }
+}
+foreach (int length in new[] { 0, 7, 50, movie.Length / 2 })
+{
+    try { Mp4VideoInfo.Read(movie.Take(length).ToArray()); throw new Exception("Truncated MP4 accepted."); }
+    catch (InvalidDataException) { checks++; }
+}
 File.WriteAllText(Path.Combine(artifactRoot, "results.json"), JsonSerializer.Serialize(new
 {
     passed = true,

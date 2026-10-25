@@ -3,8 +3,13 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>9.0</LangVersion>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <UnityVersion Condition="'$(UnityVersion)' == ''">2021.3.35f1</UnityVersion>
+    <UnityManaged Condition="'$(UnityManaged)' == ''">C:/Program Files/Unity/Hub/Editor/$(UnityVersion)/Editor/Data/Managed</UnityManaged>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="AssetsTools.NET" Version="[3.0.5]" />
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.VideoModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.VideoModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

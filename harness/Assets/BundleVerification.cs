@@ -83,6 +83,12 @@ public sealed class BundleVerification : MonoBehaviour
             catch (Exception ex) { check.error = ex.ToString(); Debug.LogException(ex); }
             finally { if (bundle != null) bundle.Unload(true); }
         }
+        foreach (string fixture in new[] { "red-blue.mp4", "silent.mp4", "mono.mp4" })
+        {
+            var videoCheck = new CaseResult { name = "video-" + fixture + "-playback-seek-audio-lifetime" };
+            result.cases.Add(videoCheck);
+            yield return VideoVerification.Run(videoCheck, fixture);
+        }
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

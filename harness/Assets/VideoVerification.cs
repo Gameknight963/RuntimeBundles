@@ -1,0 +1,168 @@
+using System;
+using System.Collections;
+using System.IO;
+using RuntimeBundles;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Experimental.Video;
+using UnityEngine.Video;
+
+public static class VideoVerification
+{
+    public static IEnumerator Run(BundleVerification.CaseResult result, string fixture = "red-blue.mp4")
+    {
+        IEnumerator test = Test(fixture);
+        try
+        {
+            while (true)
+            {
+                bool next;
+                try { next = test.MoveNext(); }
+                catch (Exception ex) { result.error = ex.ToString(); Debug.LogException(ex); yield break; }
+                if (!next) break;
+                yield return test.Current;
+            }
+            result.passed = true;
+        }
+        finally { (test as IDisposable)?.Dispose(); }
+    }
+
+    private static IEnumerator Test(string fixture)
+    {
+        bool silent = fixture == "silent.mp4";
+        bool mono = fixture == "mono.mp4";
+        uint width = silent ? 96u : 64u, height = silent ? 64u : 48u;
+        ushort channels = mono ? (ushort)1 : (ushort)2;
+        uint sampleRate = mono ? 44100u : 48000u;
+        byte[] bytes = File.ReadAllBytes(Path.Combine(Application.streamingAssetsPath, fixture));
+        VideoClip clip = null, other = null;
+        GameObject host = null;
+        RenderTexture texture = null;
+        NativeArray<float> samples = default;
+        try
+        {
+            clip = VideoClips.Create(bytes, "runtime-red-blue");
+            Require(clip.name == "runtime-red-blue", "Clip name mismatch.");
+            Require(clip.width == width && clip.height == height, "Clip dimensions mismatch.");
+            double expectedRate = silent ? 24000.0 / 1001 : 30;
+            Require(clip.frameCount == (silent ? 24UL : 60UL) && Math.Abs(clip.frameRate - expectedRate) < 0.001, "Clip timing mismatch.");
+            Require(Math.Abs(clip.length - (silent ? 1.001 : 2)) < 0.01, "Clip duration mismatch.");
+            Require(clip.audioTrackCount == (silent ? 0 : 1), "Clip audio track count mismatch.");
+            if (!silent) Require(clip.GetAudioChannelCount(0) == channels &&
+                clip.GetAudioSampleRate(0) == sampleRate, "Clip audio metadata mismatch.");
+
+            // A second clip with the same public name must not collide internally.
+            other = VideoClips.Create(bytes, "runtime-red-blue");
+            Require(other != clip && other.width == width, "Concurrent clip creation failed.");
+            Require(VideoClips.Release(other) && !VideoClips.Release(other), "Release must be idempotent.");
+            other = null;
+
+            host = new GameObject("VideoVerification");
+            var player = host.AddComponent<VideoPlayer>();
+            player.playOnAwake = false;
+            player.source = VideoSource.VideoClip;
+            player.clip = clip;
+            player.renderMode = VideoRenderMode.RenderTexture;
+            texture = new RenderTexture((int)width, (int)height, 0, RenderTextureFormat.ARGB32);
+            texture.Create();
+            player.targetTexture = texture;
+            player.audioOutputMode = VideoAudioOutputMode.APIOnly;
+            player.controlledAudioTrackCount = (ushort)(silent ? 0 : 1);
+            if (!silent) player.EnableAudioTrack(0, true);
+            player.sendFrameReadyEvents = true;
+            long lastFrame = -1;
+            string error = null;
+            player.errorReceived += (source, message) => error = message;
+            player.frameReady += (source, frame) => lastFrame = frame;
+            player.Prepare();
+            float deadline = Time.realtimeSinceStartup + 15;
+            while (!player.isPrepared && error == null && Time.realtimeSinceStartup < deadline) yield return null;
+            Require(error == null, "Video prepare error: " + error);
+            Require(player.isPrepared, "Video prepare timed out.");
+            var provider = silent ? null : player.GetAudioSampleProvider(0);
+            if (!silent) Require(provider != null && provider.channelCount == channels && provider.sampleRate == sampleRate,
+                "Decoded audio format mismatch.");
+            samples = new NativeArray<float>(8192, Allocator.Persistent);
+            bool heardAudio = silent;
+            player.Play();
+            deadline = Time.realtimeSinceStartup + 10;
+            while ((lastFrame < 2 || !heardAudio) && error == null && Time.realtimeSinceStartup < deadline)
+            {
+                if (provider != null && provider.availableSampleFrameCount > 0)
+                {
+                    uint frames = provider.ConsumeSampleFrames(samples);
+                    for (int i = 0; i < frames * provider.channelCount; i++)
+                        if (Math.Abs(samples[i]) > 0.001f) heardAudio = true;
+                }
+                yield return null;
+            }
+            Require(error == null, "Video playback error: " + error);
+            Require(lastFrame >= 2 && player.time > 0, "Video did not advance.");
+            Require(heardAudio, "No non-silent decoded audio samples.");
+            player.Pause();
+            yield return null;
+            Color red = Pixel(texture);
+            Require(silent ? red.g > 0.3f && red.r < 0.2f && red.b < 0.2f : red.r > 0.6f && red.b < 0.3f,
+                "Unexpected decoded frame: " + red);
+            bool seekDone = false;
+            player.seekCompleted += source => seekDone = true;
+            lastFrame = -1;
+            player.time = silent ? 0.6 : 1.5;
+            long seekFrame = silent ? 12 : 40;
+            deadline = Time.realtimeSinceStartup + 10;
+            while ((!seekDone || lastFrame < seekFrame) && error == null && Time.realtimeSinceStartup < deadline) yield return null;
+            Require(error == null, "Video seek error: " + error);
+            Require(seekDone && lastFrame >= seekFrame, "Video seek timed out.");
+            yield return null;
+            Color blue = Pixel(texture);
+            Require(silent ? blue.g > 0.3f && blue.r < 0.2f && blue.b < 0.2f : blue.b > 0.6f && blue.r < 0.3f,
+                "Unexpected decoded frame after seek: " + blue);
+            byte[] png = Snapshot(texture);
+            File.WriteAllBytes(Path.Combine(Application.streamingAssetsPath, "..", "..", fixture + "-frame.png"), png);
+            player.Stop();
+            player.clip = null;
+            Require(VideoClips.Release(clip), "Clip release failed.");
+            Require(clip == null, "Released clip is still alive.");
+            clip = null;
+        }
+        finally
+        {
+            if (host != null)
+            {
+                var player = host.GetComponent<VideoPlayer>();
+                player.Stop(); player.clip = null; player.targetTexture = null;
+                UnityEngine.Object.Destroy(host);
+            }
+            VideoClips.Release(clip); VideoClips.Release(other);
+            if (texture != null) { texture.Release(); UnityEngine.Object.Destroy(texture); }
+            if (samples.IsCreated) samples.Dispose();
+        }
+    }
+
+    private static Color Pixel(RenderTexture texture)
+    {
+        var previous = RenderTexture.active;
+        var image = new Texture2D(1, 1, TextureFormat.RGB24, false);
+        try
+        {
+            RenderTexture.active = texture;
+            image.ReadPixels(new Rect(texture.width / 2, texture.height / 2, 1, 1), 0, 0);
+            image.Apply();
+            return image.GetPixel(0, 0);
+        }
+        finally { RenderTexture.active = previous; UnityEngine.Object.Destroy(image); }
+    }
+    private static byte[] Snapshot(RenderTexture texture)
+    {
+        var previous = RenderTexture.active;
+        var image = new Texture2D(texture.width, texture.height, TextureFormat.RGB24, false);
+        try
+        {
+            RenderTexture.active = texture;
+            image.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0); image.Apply();
+            return image.EncodeToPNG();
+        }
+        finally { RenderTexture.active = previous; UnityEngine.Object.Destroy(image); }
+    }
+    private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+}

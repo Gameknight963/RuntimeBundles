@@ -5,9 +5,11 @@
   </Folder>
   <Folder Name="/harness/">
     <File Path="harness/Assets/BundleVerification.cs" />
+    <File Path="harness/Assets/VideoVerification.cs" />
     <File Path="harness/Assets/Editor/HarnessBuild.cs" />
   </Folder>
   <Folder Name="/tools/">
+    <File Path="tools/create-video-fixtures.ps1" />
     <File Path="tools/verify.ps1" />
   </Folder>
   <Folder Name="/src/">
