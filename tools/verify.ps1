@@ -47,7 +47,9 @@ foreach ($version in $Versions) {
         $player = Join-Path $runRoot 'player\Verification.exe'
         if (-not $SkipBuild) {
             New-Item -ItemType Directory -Force -Path "$project\Assets\RuntimeBundles", "$project\Packages", "$project\ProjectSettings" | Out-Null
-            Copy-Item -Path "$repo\harness\Assets\*" -Destination "$project\Assets" -Recurse -Force
+            Copy-Item -Path "$repo\tests\UnityHarness\*.cs" -Destination "$project\Assets" -Force
+            New-Item -ItemType Directory -Force -Path "$project\Assets\Editor" | Out-Null
+            Copy-Item -Path "$repo\tests\UnityHarness\Editor\*.cs" -Destination "$project\Assets\Editor" -Force
             # Replace source copies from older harness runs with the distributable DLL.
             foreach ($sourceFile in (Get-ChildItem -LiteralPath "$repo\src\RuntimeBundles" -Filter '*.cs' -File)) {
                 $copiedSource = Join-Path "$project\Assets\RuntimeBundles" $sourceFile.Name
@@ -58,8 +60,8 @@ foreach ($version in $Versions) {
             Copy-Item -LiteralPath "$libraryOutput\RuntimeBundles.dll" -Destination "$project\Assets\RuntimeBundles\RuntimeBundles.dll" -Force
             Copy-Item -LiteralPath "$libraryOutput\AssetsTools.NET.dll" -Destination "$project\Assets\RuntimeBundles\AssetsTools.NET.dll" -Force
             New-Item -ItemType Directory -Force -Path "$project\Assets\StreamingAssets" | Out-Null
-            Copy-Item -Path "$repo\tests\Fixtures\*.mp4" -Destination "$project\Assets\StreamingAssets" -Force
-            Copy-Item -LiteralPath "$repo\tests\Fixtures\red-blue.mp4" -Destination "$project\Assets\ReferenceVideo.mp4" -Force
+            Copy-Item -Path "$repo\tests\FormatChecks\Fixtures\*.mp4" -Destination "$project\Assets\StreamingAssets" -Force
+            Copy-Item -LiteralPath "$repo\tests\FormatChecks\Fixtures\red-blue.mp4" -Destination "$project\Assets\ReferenceVideo.mp4" -Force
             [IO.File]::WriteAllText("$project\Packages\manifest.json", '{"dependencies":{"com.unity.modules.assetbundle":"1.0.0","com.unity.modules.jsonserialize":"1.0.0","com.unity.modules.video":"1.0.0","com.unity.modules.audio":"1.0.0","com.unity.modules.imageconversion":"1.0.0"}}')
             [IO.File]::WriteAllText("$project\ProjectSettings\ProjectVersion.txt", "m_EditorVersion: $version`n")
             $env:RUNTIME_BUNDLES_PLAYER_OUTPUT = $player

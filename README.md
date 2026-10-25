@@ -55,5 +55,5 @@ dotnet run --project tests/FormatChecks
 - Next: Shader creation and rendering.
 
 The runtime library is in `src/RuntimeBundles`. The Unity harness is in
-`harness/Assets`; the runner creates separate projects and players under
+`tests/UnityHarness`; the runner creates separate projects and players under
 `artifacts/` for each version.
