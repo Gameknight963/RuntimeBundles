@@ -4,6 +4,7 @@ using System.IO;
 using RuntimeBundles;
 using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Experimental.Audio;
 using UnityEngine.Experimental.Video;
 using UnityEngine.Video;
 
@@ -58,7 +59,7 @@ public static class VideoVerification
             other = null;
 
             host = new GameObject("VideoVerification");
-            var player = host.AddComponent<VideoPlayer>();
+            VideoPlayer player = host.AddComponent<VideoPlayer>();
             player.playOnAwake = false;
             player.source = VideoSource.VideoClip;
             player.clip = clip;
@@ -79,7 +80,7 @@ public static class VideoVerification
             while (!player.isPrepared && error == null && Time.realtimeSinceStartup < deadline) yield return null;
             Require(error == null, "Video prepare error: " + error);
             Require(player.isPrepared, "Video prepare timed out.");
-            var provider = silent ? null : player.GetAudioSampleProvider(0);
+            AudioSampleProvider provider = silent ? null : player.GetAudioSampleProvider(0);
             if (!silent) Require(provider != null && provider.channelCount == channels && provider.sampleRate == sampleRate,
                 "Decoded audio format mismatch.");
             samples = new NativeArray<float>(8192, Allocator.Persistent);
@@ -129,7 +130,7 @@ public static class VideoVerification
         {
             if (host != null)
             {
-                var player = host.GetComponent<VideoPlayer>();
+                VideoPlayer player = host.GetComponent<VideoPlayer>();
                 player.Stop(); player.clip = null; player.targetTexture = null;
                 UnityEngine.Object.Destroy(host);
             }
@@ -141,8 +142,8 @@ public static class VideoVerification
 
     private static Color Pixel(RenderTexture texture)
     {
-        var previous = RenderTexture.active;
-        var image = new Texture2D(1, 1, TextureFormat.RGB24, false);
+        RenderTexture previous = RenderTexture.active;
+        Texture2D image = new(1, 1, TextureFormat.RGB24, false);
         try
         {
             RenderTexture.active = texture;
@@ -154,8 +155,8 @@ public static class VideoVerification
     }
     private static byte[] Snapshot(RenderTexture texture)
     {
-        var previous = RenderTexture.active;
-        var image = new Texture2D(texture.width, texture.height, TextureFormat.RGB24, false);
+        RenderTexture previous = RenderTexture.active;
+        Texture2D image = new(texture.width, texture.height, TextureFormat.RGB24, false);
         try
         {
             RenderTexture.active = texture;

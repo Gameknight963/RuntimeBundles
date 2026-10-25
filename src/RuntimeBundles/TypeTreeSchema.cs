@@ -110,53 +110,51 @@ namespace RuntimeBundles
 
         public TypeTreeType ToTypeTreeType(int classId)
         {
-            var nodes = new List<KeyValuePair<TypeTreeSchema, byte>>();
+            List<KeyValuePair<TypeTreeSchema, byte>> nodes = new();
             Flatten(nodes, 0);
-            var offsets = new Dictionary<string, uint>(StringComparer.Ordinal);
-            using (var strings = new MemoryStream())
+            Dictionary<string, uint> offsets = new(StringComparer.Ordinal);
+            using MemoryStream strings = new();
+            foreach (KeyValuePair<TypeTreeSchema, byte> node in nodes)
             {
-                foreach (var node in nodes)
+                foreach (string text in new[] { node.Key.type, node.Key.name })
                 {
-                    foreach (string text in new[] { node.Key.type, node.Key.name })
-                    {
-                        if (offsets.ContainsKey(text)) continue;
-                        offsets.Add(text, (uint)strings.Position);
-                        byte[] encoded = Encoding.UTF8.GetBytes(text);
-                        strings.Write(encoded, 0, encoded.Length); strings.WriteByte(0);
-                    }
+                    if (offsets.ContainsKey(text)) continue;
+                    offsets.Add(text, (uint)strings.Position);
+                    byte[] encoded = Encoding.UTF8.GetBytes(text);
+                    strings.Write(encoded, 0, encoded.Length); strings.WriteByte(0);
                 }
-                var typeNodes = new List<TypeTreeNode>();
-                for (int i = 0; i < nodes.Count; i++)
-                {
-                    var node = nodes[i].Key;
-                    typeNodes.Add(new TypeTreeNode
-                    {
-                        Version = node.version,
-                        Level = nodes[i].Value,
-                        TypeFlags = node.type == "Array" ? TypeTreeNodeFlags.Array : 0,
-                        TypeStrOffset = offsets[node.type],
-                        NameStrOffset = offsets[node.name],
-                        ByteSize = node.size,
-                        Index = (uint)i,
-                        MetaFlags = node.flags
-                    });
-                }
-                return new TypeTreeType
-                {
-                    TypeId = classId,
-                    ScriptTypeIndex = ushort.MaxValue,
-                    TypeHash = Hash128.NewBlankHash(),
-                    TypeBlobIsDefinition = true,
-                    TypeBlob = new TypeTreeBlob { Nodes = typeNodes, StringBufferBytes = strings.ToArray() },
-                    TypeDependencies = Array.Empty<int>()
-                };
             }
+            List<TypeTreeNode> typeNodes = new();
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                TypeTreeSchema node = nodes[i].Key;
+                typeNodes.Add(new TypeTreeNode
+                {
+                    Version = node.version,
+                    Level = nodes[i].Value,
+                    TypeFlags = node.type == "Array" ? TypeTreeNodeFlags.Array : 0,
+                    TypeStrOffset = offsets[node.type],
+                    NameStrOffset = offsets[node.name],
+                    ByteSize = node.size,
+                    Index = (uint)i,
+                    MetaFlags = node.flags
+                });
+            }
+            return new TypeTreeType
+            {
+                TypeId = classId,
+                ScriptTypeIndex = ushort.MaxValue,
+                TypeHash = Hash128.NewBlankHash(),
+                TypeBlobIsDefinition = true,
+                TypeBlob = new TypeTreeBlob { Nodes = typeNodes, StringBufferBytes = strings.ToArray() },
+                TypeDependencies = Array.Empty<int>()
+            };
         }
 
         private void Flatten(List<KeyValuePair<TypeTreeSchema, byte>> output, byte level)
         {
             output.Add(new KeyValuePair<TypeTreeSchema, byte>(this, level));
-            foreach (var child in children) child.Flatten(output, (byte)(level + 1));
+            foreach (TypeTreeSchema child in children) child.Flatten(output, (byte)(level + 1));
         }
     }
 }

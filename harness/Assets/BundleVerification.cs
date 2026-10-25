@@ -23,21 +23,21 @@ public sealed class BundleVerification : MonoBehaviour
         public string graphicsApi;
         public string startedUtc;
         public bool passed;
-        public List<CaseResult> cases = new List<CaseResult>();
+        public List<CaseResult> cases = new();
     }
 
     private IEnumerator Start()
     {
         string resultPath = Argument("--results");
         if (string.IsNullOrEmpty(resultPath)) { Debug.LogError("Missing --results argument"); Application.Quit(2); yield break; }
-        var result = new RunResult
+        RunResult result = new()
         {
             unityVersion = Application.unityVersion,
             platform = Application.platform.ToString(),
             graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
             startedUtc = DateTime.UtcNow.ToString("O")
         };
-        var cases = new[]
+        TextAssetData[][] cases = new[]
         {
             new[] { Text("assets/hello.txt", "hello", "Generated inside a standalone player") },
             new[] { Text("assets/unicode.txt", "unicode", "Hello \u4e16\u754c \ud83c\udf0d \u00e9\nsecond line\0end") },
@@ -49,7 +49,7 @@ public sealed class BundleVerification : MonoBehaviour
         string[] names = { "text", "unicode", "empty", "binary", "multiple-assets", "normalized-address" };
         for (int i = 0; i < cases.Length; i++)
         {
-            var check = new CaseResult { name = names[i] };
+            CaseResult check = new() { name = names[i] };
             result.cases.Add(check);
             byte[] bytes = null;
             try { bytes = TextBundleBuilder.Build(Application.unityVersion, "generated-" + i, cases[i]); check.bundleBytes = bytes.Length; }
@@ -85,7 +85,7 @@ public sealed class BundleVerification : MonoBehaviour
         }
         foreach (string fixture in new[] { "red-blue.mp4", "silent.mp4", "mono.mp4" })
         {
-            var videoCheck = new CaseResult { name = "video-" + fixture + "-playback-seek-audio-lifetime" };
+            CaseResult videoCheck = new() { name = "video-" + fixture + "-playback-seek-audio-lifetime" };
             result.cases.Add(videoCheck);
             yield return VideoVerification.Run(videoCheck, fixture);
         }

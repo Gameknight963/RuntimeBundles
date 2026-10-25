@@ -7,7 +7,7 @@ namespace RuntimeBundles
 {
     public static class VideoClips
     {
-        private static readonly Dictionary<VideoClip, AssetBundle> bundles = new Dictionary<VideoClip, AssetBundle>();
+        private static readonly Dictionary<VideoClip, AssetBundle> bundles = new();
 
         /// <summary>Create a VideoClip on Unity's main thread. Call Release when finished using it.</summary>
         public static VideoClip Create(byte[] encodedVideo, string name = "runtime-video")

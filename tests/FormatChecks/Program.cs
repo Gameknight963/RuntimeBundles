@@ -6,13 +6,13 @@ using RuntimeBundles;
 
 if (args.Length == 2 && args[0] == "--inspect-video")
 {
-    var inspector = new AssetsManager();
-    var input = inspector.LoadBundleFile(args[1]);
+    AssetsManager inspector = new();
+    BundleFileInstance input = inspector.LoadBundleFile(args[1]);
     Console.WriteLine(string.Join("\n", input.file.BlockAndDirInfo.DirectoryInfos.Select(x => x.Name)));
-    var instance = inspector.LoadAssetsFileFromBundle(input, 0, false);
-    foreach (var info in instance.file.Metadata.AssetInfos)
+    AssetsFileInstance instance = inspector.LoadAssetsFileFromBundle(input, 0, false);
+    foreach (AssetFileInfo info in instance.file.Metadata.AssetInfos)
     {
-        var value = inspector.GetBaseField(instance, info);
+        AssetTypeValueField value = inspector.GetBaseField(instance, info);
         Console.WriteLine($"{info.TypeId} {info.PathId}: {value["m_Name"].AsString}");
         if (info.TypeId != 329) continue;
         foreach (string name in new[] { "m_Format", "Width", "Height", "m_ProxyWidth", "m_ProxyHeight" })
@@ -21,7 +21,7 @@ if (args.Length == 2 && args[0] == "--inspect-video")
         Console.WriteLine($"source: {value["m_ExternalResources"]["m_Source"].AsString}");
         Console.WriteLine($"sRGB: {value["m_sRGB"].AsBool}");
         Console.WriteLine($"channels: {string.Join(",", value["m_AudioChannelCount"]["Array"].Children.Select(x => x.AsUShort))}");
-        foreach (var shader in value["m_VideoShaders"]["Array"].Children)
+        foreach (AssetTypeValueField shader in value["m_VideoShaders"]["Array"].Children)
             Console.WriteLine($"shader: {shader["m_FileID"].AsInt}/{shader["m_PathID"].AsLong}");
     }
     inspector.UnloadAll();
@@ -30,7 +30,7 @@ if (args.Length == 2 && args[0] == "--inspect-video")
 
 // This validates structure through AssetsTools.NET's reader. It does not claim
 // that Unity can instantiate the native objects; the player suite proves that.
-var random = new Random(73421);
+Random random = new(73421);
 int checks = 0;
 string artifactRoot = Path.GetFullPath(args.Length == 0 ? "artifacts/format-checks" : args[0]);
 Directory.CreateDirectory(artifactRoot);
@@ -38,7 +38,7 @@ foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
 {
     foreach (int count in new[] { 1, 2, 17 })
     {
-        var inputs = Enumerable.Range(0, count).Select(i =>
+        TextAssetData[] inputs = Enumerable.Range(0, count).Select(i =>
         {
             byte[] payload = new byte[i == 0 ? 0 : random.Next(1, 65536)];
             random.NextBytes(payload);
@@ -47,15 +47,15 @@ foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
         byte[] bytes = TextBundleBuilder.Build(version, "format-check", inputs);
         string path = Path.Combine(artifactRoot, $"{version}-{count}.bundle");
         File.WriteAllBytes(path, bytes);
-        var manager = new AssetsManager();
+        AssetsManager manager = new();
         try
         {
-            var bundle = manager.LoadBundleFile(new MemoryStream(bytes), path, true);
+            BundleFileInstance bundle = manager.LoadBundleFile(new MemoryStream(bytes), path, true);
             Require(bundle.file.Header.Signature == "UnityFS", "Archive signature");
             Require(bundle.file.GetCompressionType() == AssetBundleCompressionType.None, "Compression mode");
             Require(bundle.file.BlockAndDirInfo.DirectoryInfos.Count == 1, "Directory count");
-            var instance = manager.LoadAssetsFileFromBundle(bundle, 0, false);
-            var file = instance.file;
+            AssetsFileInstance instance = manager.LoadAssetsFileFromBundle(bundle, 0, false);
+            AssetsFile file = instance.file;
             Require(file.Header.Version == 22, "SerializedFile version");
             Require(file.Metadata.UnityVersion == version, "Engine version");
             Require(file.Metadata.TargetPlatform == 19, "Target platform");
@@ -65,12 +65,12 @@ foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
             Require(file.GetAssetsOfType(49).Count == count, "TextAsset object count");
             for (int i = 0; i < count; i++)
             {
-                var info = file.GetAssetInfo(i + 2);
+                AssetFileInfo info = file.GetAssetInfo(i + 2);
                 Require(manager.GetBaseField(instance, info)["m_Name"].AsString == inputs[i].Name,
                     "TextAsset decoded using embedded schema");
                 Require(info.ByteOffset % 8 == 0, "Object data alignment");
                 Require(info.ByteOffset + info.ByteSize <= file.Header.FileSize - file.Header.DataOffset, "Object bounds");
-                var reader = file.Reader;
+                AssetsFileReader reader = file.Reader;
                 reader.Position = info.GetAbsoluteByteOffset(file);
                 Require(reader.ReadCountStringInt32() == inputs[i].Name, "UTF-8 name");
                 reader.Align();
@@ -79,10 +79,10 @@ foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
                 Require(reader.ReadBytes(size).SequenceEqual(inputs[i].Bytes), "Exact payload");
             }
             // Read the bundle lookup/preload data independently of the writer.
-            var bundleInfo = file.GetAssetInfo(1);
+            AssetFileInfo bundleInfo = file.GetAssetInfo(1);
             Require(manager.GetBaseField(instance, bundleInfo)["m_Name"].AsString == "format-check",
                 "AssetBundle decoded using embedded schema");
-            var r = file.Reader;
+            AssetsFileReader r = file.Reader;
             r.Position = bundleInfo.GetAbsoluteByteOffset(file);
             Require(r.ReadCountStringInt32() == "format-check", "Bundle object name"); r.Align();
             Require(r.ReadInt32() == count, "Preload table count");
@@ -106,16 +106,16 @@ Reject(() => TextBundleBuilder.Build("2022.3.62f3", "x",
     new TextAssetData("Assets/X", "x", Array.Empty<byte>()),
     new TextAssetData("assets/x", "y", Array.Empty<byte>())), "duplicate normalized address");
 byte[] movie = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "red-blue.mp4"));
-var movieInfo = Mp4VideoInfo.Read(movie);
+Mp4VideoInfo movieInfo = Mp4VideoInfo.Read(movie);
 Require(movieInfo.Width == 64 && movieInfo.Height == 48, "MP4 dimensions");
 Require(movieInfo.FrameCount == 60 && Math.Abs(movieInfo.FrameRate - 30) < 0.001, "MP4 frame timing");
 Require(movieInfo.AudioTracks.Count == 1 && movieInfo.AudioTracks[0].Channels == 2 &&
     movieInfo.AudioTracks[0].SampleRate == 48000, "AAC audio configuration");
-var silentInfo = Mp4VideoInfo.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "silent.mp4")));
+Mp4VideoInfo silentInfo = Mp4VideoInfo.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "silent.mp4")));
 Require(silentInfo.Width == 96 && silentInfo.Height == 64 && silentInfo.FrameCount == 24, "Silent video metadata");
 Require(Math.Abs(silentInfo.FrameRate - 24000.0 / 1001) < 0.00001 && silentInfo.AudioTracks.Count == 0,
     "Fractional frame rate and absent audio");
-var monoInfo = Mp4VideoInfo.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "mono.mp4")));
+Mp4VideoInfo monoInfo = Mp4VideoInfo.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "mono.mp4")));
 Require(monoInfo.AudioTracks.Count == 1 && monoInfo.AudioTracks[0].Channels == 1 && monoInfo.AudioTracks[0].SampleRate == 44100,
     "AAC mono configuration overrides MP4 sample-entry channel count");
 foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
@@ -123,18 +123,18 @@ foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
     byte[] videoBundle = VideoBundleBuilder.Build(version, "red-blue", movie);
     string path = Path.Combine(artifactRoot, version + "-video.bundle");
     File.WriteAllBytes(path, videoBundle);
-    var manager = new AssetsManager();
+    AssetsManager manager = new();
     try
     {
-        var bundle = manager.LoadBundleFile(new MemoryStream(videoBundle), path);
+        BundleFileInstance bundle = manager.LoadBundleFile(new MemoryStream(videoBundle), path);
         Require(bundle.file.BlockAndDirInfo.DirectoryInfos.Count == 2, "Video resource entry");
-        var file = manager.LoadAssetsFileFromBundle(bundle, 0, false);
-        var clip = manager.GetBaseField(file, file.file.GetAssetsOfType(329).Single());
+        AssetsFileInstance file = manager.LoadAssetsFileFromBundle(bundle, 0, false);
+        AssetTypeValueField clip = manager.GetBaseField(file, file.file.GetAssetsOfType(329).Single());
         Require(clip["m_Name"].AsString == "red-blue", "Serialized clip name");
         Require(clip["Width"].AsUInt == 64 && clip["Height"].AsUInt == 48, "Serialized video dimensions");
         Require(clip["m_FrameCount"].AsULong == 60 && clip["m_FrameRate"].AsDouble == 30, "Serialized frame timing");
         Require(clip["m_AudioChannelCount"]["Array"].Children.Single().AsUShort == 2, "Serialized channel count");
-        var resource = bundle.file.BlockAndDirInfo.DirectoryInfos[1];
+        AssetBundleDirectoryInfo resource = bundle.file.BlockAndDirInfo.DirectoryInfos[1];
         Require(clip["m_ExternalResources"]["m_Source"].AsString.EndsWith("/" + resource.Name), "Resource path");
         Require(clip["m_ExternalResources"]["m_Size"].AsULong == (ulong)movie.Length, "Resource length");
         bundle.file.DataReader.Position = resource.Offset;

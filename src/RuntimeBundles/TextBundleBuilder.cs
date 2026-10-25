@@ -30,7 +30,7 @@ namespace RuntimeBundles
             if (assets.Select(a => a.Address).Distinct(StringComparer.Ordinal).Count() != assets.Length)
                 throw new ArgumentException("Asset addresses must be unique after normalization.", nameof(assets));
 
-            var contents = assets.Select(a => BundleWriter.Data(w =>
+            byte[][] contents = assets.Select(a => BundleWriter.Data(w =>
             {
                 BundleWriter.String(w, a.Name); w.Write(a.Bytes.Length); w.Write(a.Bytes); w.Align();
             })).ToArray();

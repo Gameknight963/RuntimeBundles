@@ -5,6 +5,7 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public static class HarnessBuild
 {
@@ -16,8 +17,8 @@ public static class HarnessBuild
         string referenceSource = "Assets/ReferenceVideo.mp4";
         if (File.Exists(referenceSource))
         {
-            var importer = (VideoClipImporter)AssetImporter.GetAtPath(referenceSource);
-            var settings = importer.defaultTargetSettings;
+            VideoClipImporter importer = (VideoClipImporter)AssetImporter.GetAtPath(referenceSource);
+            VideoImporterTargetSettings settings = importer.defaultTargetSettings;
             settings.enableTranscoding = false;
             importer.defaultTargetSettings = settings;
             importer.SaveAndReimport();
@@ -29,7 +30,7 @@ public static class HarnessBuild
             } }, BuildAssetBundleOptions.UncompressedAssetBundle, BuildTarget.StandaloneWindows64) == null)
                 throw new InvalidOperationException("Reference video bundle build failed.");
         }
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         new GameObject("BundleVerification").AddComponent<BundleVerification>();
         EditorSceneManager.SaveScene(scene, "Assets/Verification.unity");
         PlayerSettings.companyName = "RuntimeBundles";
@@ -42,7 +43,7 @@ public static class HarnessBuild
         PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, ManagedStrippingLevel.Disabled);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,
             new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 });
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { "Assets/Verification.unity" },
             locationPathName = output,

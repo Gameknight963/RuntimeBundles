@@ -11,9 +11,9 @@ namespace RuntimeBundles
             byte[][] contents, int classId, TypeTreeType assetType,
             string internalName = null, string resourceName = null, byte[] resource = null)
         {
-            var objects = new List<byte[]> { BundleObject(bundleName, addresses) };
+            List<byte[]> objects = new() { BundleObject(bundleName, addresses) };
             objects.AddRange(contents);
-            var file = new AssetsFile
+            AssetsFile file = new()
             {
                 Header = new AssetsFileHeader { Version = 22 },
                 Metadata = new AssetsFileMetadata
@@ -35,7 +35,7 @@ namespace RuntimeBundles
             };
             for (int i = 0; i < objects.Count; i++)
             {
-                var info = AssetFileInfo.Create(file, i + 1L, i == 0 ? 142 : classId);
+                AssetFileInfo info = AssetFileInfo.Create(file, i + 1L, i == 0 ? 142 : classId);
                 info.SetNewData(objects[i]);
                 file.Metadata.AddAssetInfo(info);
             }
@@ -44,40 +44,42 @@ namespace RuntimeBundles
 
         private static byte[] BundleObject(string name, string[] addresses)
         {
-            return Data(w =>
+            return Data(writer => WriteBundleObject(writer, name, addresses));
+        }
+
+        private static void WriteBundleObject(AssetsFileWriter writer, string name, string[] addresses)
+        {
+            String(writer, name);
+            writer.Write(addresses.Length);
+            for (int i = 0; i < addresses.Length; i++) Pointer(writer, i + 2);
+            writer.Write(addresses.Length);
+            for (int i = 0; i < addresses.Length; i++)
             {
-                String(w, name);
-                w.Write(addresses.Length);
-                for (int i = 0; i < addresses.Length; i++) Pointer(w, i + 2);
-                w.Write(addresses.Length);
-                for (int i = 0; i < addresses.Length; i++)
-                {
-                    String(w, addresses[i]);
-                    w.Write(i); w.Write(1); Pointer(w, i + 2);
-                }
-                w.Write(0); w.Write(0); Pointer(w, 0); // main asset
-                w.Write(1u); // runtime compatibility
-                String(w, name);
-                w.Write(0); // dependencies
-                w.Write(false); w.Align();
-                w.Write(1); // explicit data layout
-                w.Write(0); // path flags
-                w.Write(0); // scene hashes
-            });
+                String(writer, addresses[i]);
+                writer.Write(i); writer.Write(1); Pointer(writer, i + 2);
+            }
+            writer.Write(0); writer.Write(0); Pointer(writer, 0); // main asset
+            writer.Write(1u); // runtime compatibility
+            String(writer, name);
+            writer.Write(0); // dependencies
+            writer.Write(false); writer.Align();
+            writer.Write(1); // explicit data layout
+            writer.Write(0); // path flags
+            writer.Write(0); // scene hashes
         }
 
         private static byte[] Archive(string version, byte[] serialized, string internalName, string resourceName, byte[] resource)
         {
-            var entry = AssetBundleDirectoryInfo.Create(internalName ?? "CAB-" + Guid.NewGuid().ToString("N"), true);
+            AssetBundleDirectoryInfo entry = AssetBundleDirectoryInfo.Create(internalName ?? "CAB-" + Guid.NewGuid().ToString("N"), true);
             entry.SetNewData(serialized);
-            var entries = new List<AssetBundleDirectoryInfo> { entry };
+            List<AssetBundleDirectoryInfo> entries = new() { entry };
             if (resource != null)
             {
-                var resourceEntry = AssetBundleDirectoryInfo.Create(resourceName, false);
+                AssetBundleDirectoryInfo resourceEntry = AssetBundleDirectoryInfo.Create(resourceName, false);
                 resourceEntry.SetNewData(resource);
                 entries.Add(resourceEntry);
             }
-            var bundle = new AssetBundleFile
+            AssetBundleFile bundle = new()
             {
                 Header = new AssetBundleHeader
                 {
@@ -100,8 +102,10 @@ namespace RuntimeBundles
 
         internal static byte[] Data(Action<AssetsFileWriter> write)
         {
-            using (var stream = new MemoryStream())
-            { using (var writer = new AssetsFileWriter(stream)) write(writer); return stream.ToArray(); }
+            using MemoryStream stream = new();
+            using AssetsFileWriter writer = new(stream);
+            write(writer);
+            return stream.ToArray();
         }
         private static void Pointer(AssetsFileWriter w, long id) { w.Write(0); w.Write(id); }
         internal static void String(AssetsFileWriter w, string value) { w.WriteCountStringInt32(value); w.Align(); }

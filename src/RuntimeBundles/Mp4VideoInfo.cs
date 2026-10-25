@@ -43,38 +43,38 @@ namespace RuntimeBundles
 
             internal Mp4VideoInfo Read()
             {
-                var top = Boxes(0, bytes.Length);
+                List<Box> top = Boxes(0, bytes.Length);
                 Required(top, "ftyp");
                 if (!top.Any(b => b.Type == "mdat")) throw new InvalidDataException("MP4 has no media data.");
-                var moov = Required(top, "moov");
-                var movie = Boxes(moov.Data, moov.End);
+                Box moov = Required(top, "moov");
+                List<Box> movie = Boxes(moov.Data, moov.End);
                 if (top.Any(b => b.Type == "moof") || movie.Any(b => b.Type == "mvex"))
                     throw new NotSupportedException("Fragmented MP4 is not supported. Remux it to a regular MP4 first.");
-                var result = new Mp4VideoInfo();
-                var audio = new List<VideoAudioTrack>();
+                Mp4VideoInfo result = new();
+                List<VideoAudioTrack> audio = new();
                 bool foundVideo = false;
-                foreach (var track in movie.Where(b => b.Type == "trak"))
+                foreach (Box track in movie.Where(b => b.Type == "trak"))
                 {
-                    var trackBoxes = Boxes(track.Data, track.End);
-                    var mdia = Required(trackBoxes, "mdia");
-                    var media = Boxes(mdia.Data, mdia.End);
-                    var handler = Required(media, "hdlr");
+                    List<Box> trackBoxes = Boxes(track.Data, track.End);
+                    Box mdia = Required(trackBoxes, "mdia");
+                    List<Box> media = Boxes(mdia.Data, mdia.End);
+                    Box handler = Required(media, "hdlr");
                     string kind = FourCC(handler.Data + 8, handler.End);
                     if (kind != "vide" && kind != "soun") continue;
-                    var header = Required(media, "mdhd");
+                    Box header = Required(media, "mdhd");
                     Need(header.Data, 4, header.End);
                     int version = bytes[header.Data];
                     if (version > 1) throw new NotSupportedException("Unknown MP4 media header version.");
                     uint scale = U32(header.Data + (version == 1 ? 20 : 12), header.End);
                     ushort language = U16(header.Data + (version == 1 ? 32 : 20), header.End);
                     if (scale == 0) throw new InvalidDataException("MP4 media timescale is zero.");
-                    var minf = Required(media, "minf");
-                    var table = Required(Boxes(minf.Data, minf.End), "stbl");
-                    var samples = Boxes(table.Data, table.End);
-                    var description = Required(samples, "stsd");
+                    Box minf = Required(media, "minf");
+                    Box table = Required(Boxes(minf.Data, minf.End), "stbl");
+                    List<Box> samples = Boxes(table.Data, table.End);
+                    Box description = Required(samples, "stsd");
                     if (U32(description.Data + 4, description.End) != 1)
                         throw new NotSupportedException("Tracks with multiple sample descriptions are not supported.");
-                    var entry = Boxes(description.Data + 8, description.End).Single();
+                    Box entry = Boxes(description.Data + 8, description.End).Single();
                     if (kind == "vide")
                     {
                         if (foundVideo) throw new NotSupportedException("MP4 must contain exactly one video track.");
@@ -84,9 +84,9 @@ namespace RuntimeBundles
                         result.Width = U16(entry.Data + 24, entry.End);
                         result.Height = U16(entry.Data + 26, entry.End);
                         if (result.Width == 0 || result.Height == 0) throw new InvalidDataException("Invalid video dimensions.");
-                        var extensions = Boxes(entry.Data + 78, entry.End);
+                        List<Box> extensions = Boxes(entry.Data + 78, entry.End);
                         Required(extensions, "avcC");
-                        var aspect = extensions.Where(b => b.Type == "pasp").ToArray();
+                        Box[] aspect = extensions.Where(b => b.Type == "pasp").ToArray();
                         if (aspect.Length > 0)
                         {
                             result.PixelAspectNumerator = U32(aspect[0].Data, aspect[0].End);
@@ -94,7 +94,7 @@ namespace RuntimeBundles
                             if (result.PixelAspectNumerator == 0 || result.PixelAspectDenominator == 0)
                                 throw new InvalidDataException("Invalid pixel aspect ratio.");
                         }
-                        var timing = Required(samples, "stts");
+                        Box timing = Required(samples, "stts");
                         uint timingCount = U32(timing.Data + 4, timing.End);
                         if (timingCount > (timing.End - timing.Data - 8) / 8)
                             throw new InvalidDataException("Truncated MP4 timing table.");
@@ -107,14 +107,14 @@ namespace RuntimeBundles
                             ticks = checked(ticks + (ulong)count * delta);
                         }
                         if (frames == 0 || ticks == 0) throw new InvalidDataException("Video has no timed frames.");
-                        var sizes = samples.Where(b => b.Type == "stsz" || b.Type == "stz2").ToArray();
+                        Box[] sizes = samples.Where(b => b.Type == "stsz" || b.Type == "stz2").ToArray();
                         if (sizes.Length != 1 || U32(sizes[0].Data + 8, sizes[0].End) != frames)
                             throw new InvalidDataException("MP4 sample count disagrees with its timing table.");
                         result.FrameCount = frames;
                         result.FrameRate = (double)frames * scale / ticks;
                         // Rotated tracks need a matching presentation transform, which
                         // VideoClip metadata cannot currently express in this profile.
-                        var tkhd = Required(trackBoxes, "tkhd");
+                        Box tkhd = Required(trackBoxes, "tkhd");
                         Need(tkhd.Data, 1, tkhd.End);
                         int matrix = tkhd.Data + (bytes[tkhd.Data] == 1 ? 52 : 40);
                         if (U32(matrix, tkhd.End) != 65536 || U32(matrix + 4, tkhd.End) != 0 ||
@@ -128,7 +128,7 @@ namespace RuntimeBundles
                         if (soundVersion != 0) throw new NotSupportedException("Extended QuickTime audio entries are not supported.");
                         ushort channels = U16(entry.Data + 16, entry.End);
                         uint sampleRate = U32(entry.Data + 24, entry.End) >> 16;
-                        var esds = Required(Boxes(entry.Data + 28, entry.End), "esds");
+                        Box esds = Required(Boxes(entry.Data + 28, entry.End), "esds");
                         ReadAacConfiguration(esds, ref channels, ref sampleRate);
                         if (channels == 0 || sampleRate == 0) throw new InvalidDataException("Invalid audio format.");
                         audio.Add(new VideoAudioTrack { Channels = channels, SampleRate = sampleRate, Language = Language(language) });
@@ -144,18 +144,18 @@ namespace RuntimeBundles
             {
                 // ES_Descriptor -> DecoderConfigDescriptor -> DecoderSpecificInfo.
                 int cursor = esds.Data + 4;
-                var es = Descriptor(ref cursor, esds.End, 3);
+                Box es = Descriptor(ref cursor, esds.End, 3);
                 Need(es.Data, 3, es.End);
                 int flags = bytes[es.Data + 2];
                 cursor = es.Data + 3;
                 if ((flags & 0x80) != 0) cursor += 2;
                 if ((flags & 0x40) != 0) { Need(cursor, 1, es.End); cursor += 1 + bytes[cursor]; }
                 if ((flags & 0x20) != 0) cursor += 2;
-                var decoder = Descriptor(ref cursor, es.End, 4);
+                Box decoder = Descriptor(ref cursor, es.End, 4);
                 Need(decoder.Data, 13, decoder.End);
                 if (bytes[decoder.Data] != 0x40) throw new NotSupportedException("Only MPEG-4 AAC audio is supported.");
                 cursor = decoder.Data + 13;
-                var specific = Descriptor(ref cursor, decoder.End, 5);
+                Box specific = Descriptor(ref cursor, decoder.End, 5);
                 Need(specific.Data, 2, specific.End);
                 int objectType = bytes[specific.Data] >> 3;
                 int rateIndex = ((bytes[specific.Data] & 7) << 1) | (bytes[specific.Data + 1] >> 7);
@@ -181,7 +181,7 @@ namespace RuntimeBundles
                     length = checked((length << 7) | (next & 127));
                 } while ((next & 128) != 0);
                 Need(cursor, length, end);
-                var box = new Box("", cursor, cursor + length);
+                Box box = new("", cursor, cursor + length);
                 cursor += length;
                 return box;
             }
@@ -189,7 +189,7 @@ namespace RuntimeBundles
             private List<Box> Boxes(int start, int end)
             {
                 Need(start, 0, end);
-                var result = new List<Box>();
+                List<Box> result = new();
                 for (int at = start; at < end;)
                 {
                     uint size32 = U32(at, end);
@@ -206,7 +206,7 @@ namespace RuntimeBundles
             }
             private static Box Required(List<Box> boxes, string type)
             {
-                var found = boxes.Where(b => b.Type == type).ToArray();
+                Box[] found = boxes.Where(b => b.Type == type).ToArray();
                 if (found.Length != 1) throw new InvalidDataException("Expected one MP4 '" + type + "' box.");
                 return found[0];
             }
