@@ -55,6 +55,10 @@ public sealed class BundleVerification : MonoBehaviour
             try { bytes = TextBundleBuilder.Build(Application.unityVersion, "generated-" + i, cases[i]); check.bundleBytes = bytes.Length; }
             catch (Exception ex) { check.error = ex.ToString(); }
             if (bytes == null) continue;
+            // Preserve exact inputs even if native deserialization crashes the process.
+            string bundleDirectory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(resultPath)), "generated");
+            Directory.CreateDirectory(bundleDirectory);
+            File.WriteAllBytes(Path.Combine(bundleDirectory, names[i] + ".bundle"), bytes);
             AssetBundleCreateRequest request = null;
             try { request = AssetBundle.LoadFromMemoryAsync(bytes); }
             catch (Exception ex) { check.error = ex.ToString(); }

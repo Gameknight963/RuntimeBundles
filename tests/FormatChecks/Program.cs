@@ -35,12 +35,15 @@ foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
             Require(file.Header.Version == 22, "SerializedFile version");
             Require(file.Metadata.UnityVersion == version, "Engine version");
             Require(file.Metadata.TargetPlatform == 19, "Target platform");
+            Require(file.Metadata.TypeTreeEnabled, "Embedded type trees");
             Require(file.Metadata.AssetInfos.Count == count + 1, "Object count");
             Require(file.GetAssetsOfType(142).Count == 1, "AssetBundle object count");
             Require(file.GetAssetsOfType(49).Count == count, "TextAsset object count");
             for (int i = 0; i < count; i++)
             {
                 var info = file.GetAssetInfo(i + 2);
+                Require(manager.GetBaseField(instance, info)["m_Name"].AsString == inputs[i].Name,
+                    "TextAsset decoded using embedded schema");
                 Require(info.ByteOffset % 8 == 0, "Object data alignment");
                 Require(info.ByteOffset + info.ByteSize <= file.Header.FileSize - file.Header.DataOffset, "Object bounds");
                 var reader = file.Reader;
@@ -53,6 +56,8 @@ foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
             }
             // Read the bundle lookup/preload data independently of the writer.
             var bundleInfo = file.GetAssetInfo(1);
+            Require(manager.GetBaseField(instance, bundleInfo)["m_Name"].AsString == "format-check",
+                "AssetBundle decoded using embedded schema");
             var r = file.Reader;
             r.Position = bundleInfo.GetAbsoluteByteOffset(file);
             Require(r.ReadCountStringInt32() == "format-check", "Bundle object name"); r.Align();

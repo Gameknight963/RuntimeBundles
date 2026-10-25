@@ -21,8 +21,7 @@ namespace RuntimeBundles
         }
     }
 
-    // First compatibility profile: Windows, SerializedFile v22, native same-version
-    // serialization without type trees. This is deliberately narrower than the future API.
+    // First compatibility profile: Windows, SerializedFile v22 with release type trees.
     public static class TextBundleBuilder
     {
         public static byte[] Build(string unityVersion, string bundleName, params TextAssetData[] assets)
@@ -75,11 +74,12 @@ namespace RuntimeBundles
             byte[] metadata = Data(w =>
             {
                 CString(w, version); w.Write(19); // StandaloneWindows64
-                w.Write(false); // type trees disabled; requires matching native layouts
+                w.Write(true);
                 w.Write(2);
                 foreach (int classId in new[] { 142, 49 })
                 {
                     w.Write(classId); w.Write(false); w.Write((short)-1); w.Write(new byte[16]);
+                    (classId == 142 ? TypeTreeSchema.AssetBundle() : TypeTreeSchema.TextAsset()).Write(w);
                 }
                 w.Write(objects.Count); Align(w, 4);
                 for (int i = 0; i < objects.Count; i++)

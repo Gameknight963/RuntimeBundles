@@ -26,11 +26,11 @@ dotnet run --project tests/FormatChecks
 
 - Generates uncompressed UnityFS bundles entirely in memory.
 - Creates fresh SerializedFile, AssetBundle, and TextAsset records.
-- Independent parser checks pass for all three version profiles.
-- Standalone verification is pending Unity license activation.
-- First profile: Windows, SerializedFile v22, no type trees; matching native
-  layouts required. Arbitrary versions and platforms are not supported yet.
-- Next: player validation, type trees, VideoClip playback, Shader rendering.
+- Passes 729 independent format checks and six standalone cases per version.
+- Verified on all three default versions with Windows, Mono, and D3D11.
+- Uses SerializedFile v22 with embedded type trees. Other versions and platforms
+  still need testing.
+- Next: VideoClip playback and Shader rendering.
 
 The runtime library is in `src/RuntimeBundles`. The Unity harness is in
 `harness/Assets`; the runner creates separate projects and players under

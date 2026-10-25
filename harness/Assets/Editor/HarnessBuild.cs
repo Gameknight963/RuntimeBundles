@@ -31,7 +31,7 @@ public static class HarnessBuild
             scenes = new[] { "Assets/Verification.unity" },
             locationPathName = output,
             target = BuildTarget.StandaloneWindows64,
-            options = BuildOptions.Development | BuildOptions.StrictMode
+            options = BuildOptions.StrictMode
         });
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException("Player build failed: " + report.summary.result);
