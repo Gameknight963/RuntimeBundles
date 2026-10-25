@@ -10,6 +10,12 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $artifactRoot = Join-Path $repo 'artifacts'
 New-Item -ItemType Directory -Force -Path $artifactRoot | Out-Null
+if (-not $SkipBuild) {
+    $libraryOutput = Join-Path $artifactRoot 'runtime-library'
+    Write-Host 'Building runtime library and dependencies...'
+    & dotnet build "$repo\src\RuntimeBundles\RuntimeBundles.csproj" --configuration Release --output $libraryOutput --nologo -p:CopyLocalLockFileAssemblies=true -p:UseSharedCompilation=false
+    if ($LASTEXITCODE -ne 0) { throw 'Runtime library build failed.' }
+}
 
 function Invoke-TimedProcess {
     param([string]$Executable, [string[]]$Arguments, [int]$TimeoutSeconds)
@@ -43,6 +49,7 @@ foreach ($version in $Versions) {
             New-Item -ItemType Directory -Force -Path "$project\Assets\RuntimeBundles", "$project\Packages", "$project\ProjectSettings" | Out-Null
             Copy-Item -Path "$repo\harness\Assets\*" -Destination "$project\Assets" -Recurse -Force
             Copy-Item -Path "$repo\src\RuntimeBundles\*.cs" -Destination "$project\Assets\RuntimeBundles" -Force
+            Copy-Item -LiteralPath "$libraryOutput\AssetsTools.NET.dll" -Destination "$project\Assets\RuntimeBundles\AssetsTools.NET.dll" -Force
             [IO.File]::WriteAllText("$project\Packages\manifest.json", '{"dependencies":{"com.unity.modules.assetbundle":"1.0.0","com.unity.modules.jsonserialize":"1.0.0"}}')
             [IO.File]::WriteAllText("$project\ProjectSettings\ProjectVersion.txt", "m_EditorVersion: $version`n")
             $env:RUNTIME_BUNDLES_PLAYER_OUTPUT = $player

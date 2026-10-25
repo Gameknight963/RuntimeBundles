@@ -25,8 +25,9 @@ dotnet run --project tests/FormatChecks
 ## Status
 
 - Generates uncompressed UnityFS bundles entirely in memory.
+- Uses AssetsTools.NET 3.0.5 to write new serialized files and bundles.
 - Creates fresh SerializedFile, AssetBundle, and TextAsset records.
-- Passes 729 independent format checks and six standalone cases per version.
+- Passes 729 format checks and six standalone cases per version.
 - Verified on all three default versions with Windows, Mono, and D3D11.
 - Uses SerializedFile v22 with embedded type trees. Other versions and platforms
   still need testing.

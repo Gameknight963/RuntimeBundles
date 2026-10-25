@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using AssetsTools.NET;
 
 namespace RuntimeBundles
 {
@@ -75,7 +76,7 @@ namespace RuntimeBundles
                     new TypeTreeSchema("int", "size", 4), element));
         }
 
-        public void Write(BinaryWriter writer)
+        public TypeTreeType ToTypeTreeType(int classId)
         {
             var nodes = new List<KeyValuePair<TypeTreeSchema, byte>>();
             Flatten(nodes, 0);
@@ -92,18 +93,31 @@ namespace RuntimeBundles
                         strings.Write(encoded, 0, encoded.Length); strings.WriteByte(0);
                     }
                 }
-                writer.Write(nodes.Count); writer.Write((int)strings.Length);
+                var typeNodes = new List<TypeTreeNode>();
                 for (int i = 0; i < nodes.Count; i++)
                 {
                     var node = nodes[i].Key;
-                    writer.Write(node.version); writer.Write(nodes[i].Value);
-                    writer.Write((byte)(node.type == "Array" ? 1 : 0));
-                    writer.Write(offsets[node.type]); writer.Write(offsets[node.name]);
-                    writer.Write(node.size); writer.Write(i); writer.Write(node.flags);
-                    writer.Write(0UL); // reference-type hash, unused for these native types
+                    typeNodes.Add(new TypeTreeNode
+                    {
+                        Version = node.version,
+                        Level = nodes[i].Value,
+                        TypeFlags = node.type == "Array" ? TypeTreeNodeFlags.Array : 0,
+                        TypeStrOffset = offsets[node.type],
+                        NameStrOffset = offsets[node.name],
+                        ByteSize = node.size,
+                        Index = (uint)i,
+                        MetaFlags = node.flags
+                    });
                 }
-                writer.Write(strings.ToArray());
-                writer.Write(0); // type dependencies (SerializedFile v21+)
+                return new TypeTreeType
+                {
+                    TypeId = classId,
+                    ScriptTypeIndex = ushort.MaxValue,
+                    TypeHash = Hash128.NewBlankHash(),
+                    TypeBlobIsDefinition = true,
+                    TypeBlob = new TypeTreeBlob { Nodes = typeNodes, StringBufferBytes = strings.ToArray() },
+                    TypeDependencies = Array.Empty<int>()
+                };
             }
         }
 

@@ -4,7 +4,7 @@ using AssetsTools.NET;
 using AssetsTools.NET.Extra;
 using RuntimeBundles;
 
-// This validates structure through an independent reader. It does not claim
+// This validates structure through AssetsTools.NET's reader. It does not claim
 // that Unity can instantiate the native objects; the player suite proves that.
 var random = new Random(73421);
 int checks = 0;

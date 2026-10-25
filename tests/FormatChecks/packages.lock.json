@@ -9,7 +9,10 @@
         "contentHash": "StvUj6ykBOSOdquRmpbjn6mfM7PyOCKdBB/Ed2Jn5aIhbfrl/Oz69tmgJEQCZdix7AZRVZin14/wytP2moJgAQ=="
       },
       "runtimebundles": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "AssetsTools.NET": "[3.0.5, 3.0.5]"
+        }
       }
     }
   }
