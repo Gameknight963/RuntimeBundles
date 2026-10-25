@@ -7,6 +7,7 @@
     <UnityManaged Condition="'$(UnityManaged)' == ''">C:/Program Files/Unity/Hub/Editor/$(UnityVersion)/Editor/Data/Managed</UnityManaged>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Schemas/*.bin" />
     <PackageReference Include="AssetsTools.NET" Version="[3.0.5]" />
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>

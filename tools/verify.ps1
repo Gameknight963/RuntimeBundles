@@ -48,6 +48,7 @@ foreach ($version in $Versions) {
         if (-not $SkipBuild) {
             New-Item -ItemType Directory -Force -Path "$project\Assets\RuntimeBundles", "$project\Packages", "$project\ProjectSettings" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\*.cs" -Destination "$project\Assets" -Force
+            Copy-Item -LiteralPath "$repo\tests\UnityHarness\ReferenceShader.shader" -Destination "$project\Assets\ReferenceShader.shader" -Force
             New-Item -ItemType Directory -Force -Path "$project\Assets\Editor" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\Editor\*.cs" -Destination "$project\Assets\Editor" -Force
             # Replace source copies from older harness runs with the distributable DLL.

@@ -4,6 +4,12 @@ using AssetsTools.NET;
 using AssetsTools.NET.Extra;
 using RuntimeBundles;
 
+if (args.Length == 3 && args[0] == "--inspect-shader")
+{
+    ShaderReferenceInspection.Run(args[1], args[2]);
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--inspect-video")
 {
     AssetsManager inspector = new();
@@ -147,6 +153,7 @@ foreach (int length in new[] { 0, 7, 50, movie.Length / 2 })
     try { Mp4VideoInfo.Read(movie.Take(length).ToArray()); throw new Exception("Truncated MP4 accepted."); }
     catch (InvalidDataException) { checks++; }
 }
+ShaderFormatChecks.Run(artifactRoot, Require);
 File.WriteAllText(Path.Combine(artifactRoot, "results.json"), JsonSerializer.Serialize(new
 {
     passed = true,

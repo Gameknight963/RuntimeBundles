@@ -83,6 +83,18 @@ public sealed class BundleVerification : MonoBehaviour
             catch (Exception ex) { check.error = ex.ToString(); Debug.LogException(ex); }
             finally { if (bundle != null) bundle.Unload(true); }
         }
+        foreach (bool red in new[] { false, true })
+        {
+            CaseResult shaderCheck = new() { name = red ? "shader-red" : "shader-green" };
+            result.cases.Add(shaderCheck);
+            ShaderVerification.Run(shaderCheck, red);
+        }
+        CaseResult shaderReference = new() { name = "shader-editor-reference" };
+        result.cases.Add(shaderReference);
+        ShaderVerification.Run(shaderReference, false, true);
+        CaseResult concurrentShaders = new() { name = "shader-concurrent-lifetime" };
+        result.cases.Add(concurrentShaders);
+        ShaderVerification.RunConcurrent(concurrentShaders);
         foreach (string fixture in new[] { "red-blue.mp4", "silent.mp4", "mono.mp4" })
         {
             CaseResult videoCheck = new() { name = "video-" + fixture + "-playback-seek-audio-lifetime" };

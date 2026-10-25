@@ -1,7 +1,7 @@
 # RuntimeBundles
 
 Create Unity AssetBundles at runtime, including assets without public creation APIs.
-Supports TextAsset generation and runtime VideoClip creation.
+Supports TextAsset generation and runtime VideoClip and Shader creation.
 
 ## VideoClip
 
@@ -21,6 +21,21 @@ VideoClips.Release(clip);
 - Current input support: non-fragmented H.264 MP4, with optional AAC-LC audio.
 - Current runtime target: Windows. Rotated tracks are rejected.
 - Ship `RuntimeBundles.dll` and `AssetsTools.NET.dll` with the mod.
+
+## Shader
+
+```csharp
+Shader shader = Shaders.Create(hlsl, "effect");
+Material material = new(shader);
+```
+
+- Windows/D3D11, one unlit pass, with culling and depth writes disabled.
+- Accepts HLSL with `Vert` and `Frag` entry points; custom entry names are optional arguments.
+- Vertex input is floating-point `POSITION0`. The vertex function produces clip-space positions.
+- Uniforms, textures, other bound resources, and ShaderLab input are not supported yet.
+- Compilation errors throw `ShaderCompilationException` with the compiler diagnostics.
+- Create and release on Unity's main thread. Destroy materials before `Shaders.Release(shader)`.
+- Shader schemas are embedded type definitions; GPU programs are compiled from the supplied HLSL.
 
 ## Run
 
@@ -45,14 +60,16 @@ dotnet run --project tests/FormatChecks
 
 - Generates uncompressed UnityFS bundles entirely in memory.
 - Uses AssetsTools.NET 3.0.5 to write new serialized files and bundles.
-- Creates fresh SerializedFile, AssetBundle, TextAsset, and VideoClip records.
-- Passes 763 format checks and nine standalone cases per version.
+- Creates fresh SerializedFile, AssetBundle, TextAsset, VideoClip, and Shader records.
+- Passes 839 format/compiler checks and 13 standalone cases per version.
 - Verified on all three default versions with Windows, Mono, and D3D11.
 - Uses SerializedFile v22 with embedded type trees. Other versions and platforms
   still need testing.
 - Video tests cover decoded pixels, seeking, audio samples, concurrent clips,
   fractional frame rates, and release. The harness loads the compiled DLL.
-- Next: Shader creation and rendering.
+- Shader tests check rendered colors, concurrent same-name shaders, cleanup,
+  compiler errors, and unsupported bindings. An Editor-built Shader is the rendering control.
+- Next: Shader uniforms, textures, and more graphics backends.
 
 The runtime library is in `src/RuntimeBundles`. The Unity harness is in
 `tests/UnityHarness`; the runner creates separate projects and players under
