@@ -10,6 +10,12 @@ if (args.Length == 3 && args[0] == "--inspect-shader")
     return;
 }
 
+if (args.Length == 3 && args[0] == "--inspect-compute")
+{
+    ShaderReferenceInspection.Run(args[1], args[2], 72);
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--inspect-video")
 {
     AssetsManager inspector = new();
@@ -154,6 +160,7 @@ foreach (int length in new[] { 0, 7, 50, movie.Length / 2 })
     catch (InvalidDataException) { checks++; }
 }
 ShaderFormatChecks.Run(artifactRoot, Require);
+ComputeFormatChecks.Run(artifactRoot, Require);
 File.WriteAllText(Path.Combine(artifactRoot, "results.json"), JsonSerializer.Serialize(new
 {
     passed = true,

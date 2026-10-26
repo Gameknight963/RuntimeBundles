@@ -5,7 +5,7 @@ using LZ4ps;
 
 internal static class ShaderReferenceInspection
 {
-    internal static void Run(string path, string output)
+    internal static void Run(string path, string output, int classId = 48)
     {
         Directory.CreateDirectory(output);
         AssetsManager manager = new();
@@ -13,7 +13,7 @@ internal static class ShaderReferenceInspection
         {
             BundleFileInstance bundle = manager.LoadBundleFile(path);
             AssetsFileInstance file = manager.LoadAssetsFileFromBundle(bundle, 0, false);
-            AssetFileInfo info = file.file.GetAssetsOfType(48).Single();
+            AssetFileInfo info = file.file.GetAssetsOfType(classId).Single();
             AssetTypeValueField shader = manager.GetBaseField(file, info);
             using StreamWriter dump = new(Path.Combine(output, "fields.txt"));
             Dump(shader, dump, 0);
@@ -21,6 +21,21 @@ internal static class ShaderReferenceInspection
             type.TypeHash = Hash128.NewBlankHash();
             using AssetsFileWriter writer = new(Path.Combine(output, "schema.bin"));
             type.Write(writer, 22, true);
+            if (classId == 72)
+            {
+                foreach (AssetTypeValueField platform in shader["variants"]["Array"].Children)
+                    foreach (AssetTypeValueField kernel in platform["kernels"]["Array"].Children)
+                    {
+                        if (!kernel["variantMap"].IsDummy)
+                            foreach (AssetTypeValueField variant in kernel["variantMap"]["Array"].Children)
+                                File.WriteAllBytes(Path.Combine(output, platform["targetRenderer"].AsInt + "-" + kernel["name"].AsString + "-" + variant["first"].AsString + ".bin"), variant["second"]["code"]["Array"].AsByteArray);
+                        else
+                            for (int i = 0; i < kernel["uniqueVariants"]["Array"].Children.Count; i++)
+                                File.WriteAllBytes(Path.Combine(output, platform["targetRenderer"].AsInt + "-" + kernel["name"].AsString + "-" + i + ".bin"), kernel["uniqueVariants"]["Array"][i]["code"]["Array"].AsByteArray);
+                    }
+                return;
+            }
+            if (classId != 48) return;
             byte[] compressed = shader["compressedBlob"]["Array"].AsByteArray;
             File.WriteAllBytes(Path.Combine(output, "compressed.bin"), compressed);
             List<AssetTypeValueField> offsets = shader["offsets"]["Array"][0]["Array"].Children;

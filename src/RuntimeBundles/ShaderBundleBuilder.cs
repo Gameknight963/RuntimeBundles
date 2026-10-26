@@ -1,10 +1,10 @@
 using System;
-using System.IO;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using AssetsTools.NET;
 using AssetsTools.NET.Extra;
+using static RuntimeBundles.SerializedAssets;
 using LZ4ps;
 
 namespace RuntimeBundles
@@ -34,7 +34,7 @@ namespace RuntimeBundles
             foreach (string keyword in definition.Keywords)
                 if (keyword == null || !Regex.IsMatch(keyword, "^[A-Za-z_][A-Za-z0-9_]*$") || !uniqueKeywords.Add(keyword))
                     throw new ArgumentException("Keywords must be unique HLSL identifiers.", nameof(definition));
-            TypeTreeType type = LoadSchema(unityVersion);
+            TypeTreeType type = LoadSchema(unityVersion, "Shader");
             List<byte[]> entries = new();
             AssetTypeTemplateField template = new();
             template.FromTypeBlob(type.TypeBlob);
@@ -102,30 +102,6 @@ namespace RuntimeBundles
             shader["m_ShaderIsBaked"].AsBool = true;
             return BundleWriter.Build(unityVersion, "runtime-shader-" + Guid.NewGuid().ToString("N"),
                 new[] { Address }, new[] { shader.WriteToByteArray() }, 48, type);
-        }
-
-        private static TypeTreeType LoadSchema(string version)
-        {
-            if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("Unity version is required.", nameof(version));
-            string[] parts = version.Split('.');
-            string profile = parts.Length >= 2 ? parts[0] + "." + parts[1] : "";
-            if (profile != "2021.3" && profile != "2022.3" && profile != "6000.3")
-                throw new NotSupportedException("No Shader serialization profile for Unity " + version + ".");
-            // These resources contain type definitions only, with no Shader objects or compiled code.
-            using Stream stream = typeof(ShaderBundleBuilder).Assembly.GetManifestResourceStream("RuntimeBundles.Schemas.Shader-" + profile + ".bin")
-                ?? throw new InvalidOperationException("Missing embedded Shader schema.");
-            using AssetsFileReader reader = new(stream);
-            TypeTreeType type = new();
-            type.Read(reader, 22, true, false);
-            return type;
-        }
-
-        internal static AssetTypeValueField Append(AssetTypeValueField vector)
-        {
-            AssetTypeValueField array = vector["Array"];
-            AssetTypeValueField element = ValueBuilder.DefaultValueFieldFromArrayTemplate(array);
-            array.Children.Add(element);
-            return element;
         }
 
         private static void AddStage(AssetTypeValueField program, ShaderPass settings, bool vertex, List<byte[]> entries, Dictionary<string, int> names, string[] keywords)

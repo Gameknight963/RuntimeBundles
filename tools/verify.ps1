@@ -51,6 +51,7 @@ foreach ($version in $Versions) {
             Copy-Item -Path "$repo\tests\UnityHarness\*.cs" -Destination "$project\Assets" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\ReferenceShader.shader" -Destination "$project\Assets\ReferenceShader.shader" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\BindingsReference.shader" -Destination "$project\Assets\BindingsReference.shader" -Force
+            Copy-Item -LiteralPath "$repo\tests\UnityHarness\ComputeReference.compute" -Destination "$project\Assets\ComputeReference.compute" -Force
             New-Item -ItemType Directory -Force -Path "$project\Assets\Editor" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\Editor\*.cs" -Destination "$project\Assets\Editor" -Force
             # Replace source copies from older harness runs with the distributable DLL.

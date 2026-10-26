@@ -120,6 +120,15 @@ public sealed class BundleVerification : MonoBehaviour
         CaseResult asynchronous = new() { name = "async-assets-errors-cancellation-lifetime" };
         result.cases.Add(asynchronous);
         yield return AsyncVerification.Run(asynchronous);
+        foreach (bool reference in new[] { true, false })
+        {
+            CaseResult compute = new() { name = reference ? "compute-editor-reference" : "compute-kernels-buffers-textures-keywords-lifetime" };
+            result.cases.Add(compute);
+            ComputeVerification.Run(compute, reference);
+        }
+        CaseResult asynchronousCompute = new() { name = "compute-async-errors-cancellation" };
+        result.cases.Add(asynchronousCompute);
+        yield return ComputeVerification.RunAsync(asynchronousCompute);
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

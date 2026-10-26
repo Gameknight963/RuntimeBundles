@@ -1,0 +1,56 @@
+#pragma kernel Fill
+#pragma kernel Scale
+#pragma kernel CopyTexture
+#pragma kernel CopyRaw
+#pragma kernel Constants
+#pragma multi_compile _ DOUBLE
+#pragma multi_compile _ TRIPLE
+
+RWStructuredBuffer<float> _Output;
+StructuredBuffer<float> _Input;
+float _Bias;
+Texture2D<float4> _Source : register(t2);
+SamplerState sampler_Source : register(s1);
+RWTexture2D<float4> _Target : register(u3);
+ByteAddressBuffer _RawInput : register(t4);
+RWByteAddressBuffer _RawOutput : register(u1);
+float4 _Values[2];
+int _Integer;
+float4x4 _Transform;
+
+[numthreads(8, 1, 1)]
+void Fill(uint3 id : SV_DispatchThreadID)
+{
+    float value = id.x + _Bias;
+#ifdef DOUBLE
+    value *= 2;
+#endif
+#ifdef TRIPLE
+    value *= 3;
+#endif
+    _Output[id.x] = value;
+}
+
+[numthreads(4, 2, 1)]
+void Scale(uint3 id : SV_DispatchThreadID)
+{
+    _Output[id.x + id.y * 8] = _Input[id.x + id.y * 8] * _Bias;
+}
+
+[numthreads(4, 4, 1)]
+void CopyTexture(uint3 id : SV_DispatchThreadID)
+{
+    _Target[id.xy] = _Source.SampleLevel(sampler_Source, (id.xy + 0.5) / 8, 0) * _Bias;
+}
+
+[numthreads(8, 1, 1)]
+void CopyRaw(uint3 id : SV_DispatchThreadID)
+{
+    _RawOutput.Store(id.x * 4, _RawInput.Load(id.x * 4) + 7);
+}
+
+[numthreads(1, 1, 1)]
+void Constants(uint3 id : SV_DispatchThreadID)
+{
+    _Output[id.x] = mul(_Transform, _Values[1]).x + _Bias + _Integer;
+}

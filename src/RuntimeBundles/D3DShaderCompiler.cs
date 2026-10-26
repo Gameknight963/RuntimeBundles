@@ -27,10 +27,14 @@ namespace RuntimeBundles
 
         internal static byte[] Compile(string source, string entryPoint, bool vertex)
         {
+            return Compile(source, entryPoint, vertex ? "vs_4_0" : "ps_4_0");
+        }
+
+        internal static byte[] Compile(string source, string entryPoint, string target)
+        {
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) throw new PlatformNotSupportedException("The HLSL compiler currently targets Windows D3D11.");
             if (string.IsNullOrWhiteSpace(source)) throw new ArgumentException("HLSL source is required.", nameof(source));
             if (string.IsNullOrWhiteSpace(entryPoint)) throw new ArgumentException("An entry point is required.", nameof(entryPoint));
-            string target = vertex ? "vs_4_0" : "ps_4_0";
             byte[] text = Encoding.UTF8.GetBytes(source);
             IntPtr code = IntPtr.Zero, diagnostics = IntPtr.Zero;
             try

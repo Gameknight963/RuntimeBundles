@@ -25,16 +25,28 @@ namespace RuntimeBundles
         {
             internal string Name;
             internal int Slot, Sampler = -1, Dimension;
+            internal bool Writable;
+        }
+
+        internal sealed class Resource
+        {
+            internal string Name;
+            internal int Slot;
+            internal bool Writable;
         }
 
         internal readonly List<Buffer> Buffers = new();
         internal readonly List<Texture> Textures = new();
         internal readonly List<int> Channels = new();
+        internal readonly List<Resource> Resources = new();
+        internal readonly uint[] ThreadGroupSize = new uint[3];
         private readonly byte[] bytes;
+        private readonly bool compute;
 
-        internal DxbcReflection(byte[] bytecode, bool vertex)
+        internal DxbcReflection(byte[] bytecode, bool vertex, bool compute = false)
         {
             bytes = bytecode;
+            this.compute = compute;
             int count = Int(28);
             for (int i = 0; i < count; i++)
             {
@@ -42,7 +54,10 @@ namespace RuntimeBundles
                 string kind = Encoding.ASCII.GetString(bytes, chunk, 4);
                 if (kind == "RDEF") ReadResources(chunk + 8);
                 if (kind == "ISGN" && vertex) ReadInputs(chunk + 8);
+                if (kind == "SHEX" && compute) ReadThreadGroupSize(chunk + 8, Int(chunk + 4));
             }
+            if (compute && (ThreadGroupSize[0] == 0 || ThreadGroupSize[1] == 0 || ThreadGroupSize[2] == 0))
+                throw new InvalidOperationException("Compiled kernel has no thread-group declaration.");
         }
 
         private int Int(int offset) { return checked((int)BitConverter.ToUInt32(bytes, offset)); }
@@ -66,13 +81,20 @@ namespace RuntimeBundles
                 if (Int(record + 24) != 1) throw new NotSupportedException("Resource arrays are not supported: " + name);
                 if (kind == 0) buffers.Add(name, slot);
                 else if (kind == 3) samplers.Add(name, slot);
-                else if (kind == 2)
+                else if (kind == 2 || (compute && kind == 4))
                 {
                     int dimension = Int(record + 12);
+                    if (compute && dimension == 1)
+                    {
+                        Resources.Add(new Resource { Name = name, Slot = slot, Writable = kind == 4 });
+                        continue;
+                    }
                     int unityDimension = dimension == 4 ? 2 : dimension == 8 ? 3 : dimension == 9 ? 4 : dimension == 5 ? 5 : dimension == 10 ? 6 : 0;
                     if (unityDimension == 0) throw new NotSupportedException("Unsupported texture dimension: " + name);
-                    Textures.Add(new Texture { Name = name, Slot = slot, Dimension = unityDimension });
+                    Textures.Add(new Texture { Name = name, Slot = slot, Dimension = unityDimension, Writable = kind == 4 });
                 }
+                else if (compute && (kind == 5 || kind == 6 || kind == 7 || kind == 8))
+                    Resources.Add(new Resource { Name = name, Slot = slot, Writable = kind == 6 || kind == 8 });
                 else throw new NotSupportedException("Unsupported shader resource: " + name);
             }
             foreach (Texture texture in Textures)
@@ -91,7 +113,7 @@ namespace RuntimeBundles
                 Buffer buffer = new() { Name = name, Slot = slot, Size = Int(record + 12) };
                 for (int v = 0; v < Int(record + 4); v++)
                 {
-                    int variable = start + Int(record + 8) + v * 24;
+                    int variable = start + Int(record + 8) + v * (bytes[start + 17] >= 5 ? 40 : 24);
                     // Unused globals have no corresponding Unity property binding.
                     if ((Int(variable + 12) & 2) == 0) continue;
                     int type = start + Int(variable + 16);
@@ -107,6 +129,26 @@ namespace RuntimeBundles
                     });
                 }
                 Buffers.Add(buffer);
+            }
+        }
+
+        private void ReadThreadGroupSize(int start, int length)
+        {
+            int end = start + length;
+            int position = start + 8;
+            while (position < end)
+            {
+                uint token = BitConverter.ToUInt32(bytes, position);
+                int opcode = (int)(token & 0x7ff);
+                int words = (int)((token >> 24) & 0x7f);
+                if (opcode == 0x35) words = Int(position + 4); // custom data uses an extended length
+                if (words <= 0 || words > (end - position) / 4) throw new InvalidOperationException("Invalid compiled instruction length.");
+                if (opcode == 0x9b && words == 4)
+                {
+                    for (int i = 0; i < 3; i++) ThreadGroupSize[i] = BitConverter.ToUInt32(bytes, position + 4 + i * 4);
+                    return;
+                }
+                position += words * 4;
             }
         }
 
@@ -130,27 +172,27 @@ namespace RuntimeBundles
         {
             foreach (Buffer buffer in Buffers)
             {
-                AssetTypeValueField field = ShaderBundleBuilder.Append(common["m_ConstantBuffers"]);
+                AssetTypeValueField field = SerializedAssets.Append(common["m_ConstantBuffers"]);
                 field["m_NameIndex"].AsInt = NameIndex(names, buffer.Name);
                 field["m_Size"].AsInt = buffer.Size;
                 field["m_IsPartialCB"].AsBool = true;
                 foreach (Constant constant in buffer.Constants)
                 {
-                    AssetTypeValueField parameter = ShaderBundleBuilder.Append(field[constant.Matrix ? "m_MatrixParams" : "m_VectorParams"]);
+                    AssetTypeValueField parameter = SerializedAssets.Append(field[constant.Matrix ? "m_MatrixParams" : "m_VectorParams"]);
                     parameter["m_NameIndex"].AsInt = NameIndex(names, constant.Name);
                     parameter["m_Index"].AsInt = constant.Offset;
                     parameter["m_ArraySize"].AsInt = constant.ArraySize;
                     parameter["m_Type"].AsSByte = (sbyte)constant.Type;
                     parameter[constant.Matrix ? "m_RowCount" : "m_Dim"].AsSByte = (sbyte)(constant.Matrix ? constant.Rows : constant.Columns);
                 }
-                AssetTypeValueField binding = ShaderBundleBuilder.Append(common["m_ConstantBufferBindings"]);
+                AssetTypeValueField binding = SerializedAssets.Append(common["m_ConstantBufferBindings"]);
                 binding["m_NameIndex"].AsInt = NameIndex(names, buffer.Name);
                 binding["m_Index"].AsInt = buffer.Slot;
                 binding["m_ArraySize"].AsInt = 1;
             }
             foreach (Texture texture in Textures)
             {
-                AssetTypeValueField parameter = ShaderBundleBuilder.Append(common["m_TextureParams"]);
+                AssetTypeValueField parameter = SerializedAssets.Append(common["m_TextureParams"]);
                 parameter["m_NameIndex"].AsInt = NameIndex(names, texture.Name);
                 parameter["m_Index"].AsInt = texture.Slot;
                 parameter["m_SamplerIndex"].AsInt = texture.Sampler;
