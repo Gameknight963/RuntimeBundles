@@ -1,18 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(Il2CppInteropDirectory)' == ''">netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(Il2CppInteropDirectory)' != ''">net6.0</TargetFramework>
+    <DefineConstants Condition="'$(Il2CppInteropDirectory)' != ''">$(DefineConstants);IL2CPP_INTEROP</DefineConstants>
+    <NuGetLockFilePath Condition="'$(Il2CppInteropDirectory)' != ''">packages.il2cpp.lock.json</NuGetLockFilePath>
+    <MelonFramework Condition="'$(Il2CppInteropDirectory)' == ''">net35</MelonFramework>
+    <MelonFramework Condition="'$(Il2CppInteropDirectory)' != ''">net6.0</MelonFramework>
     <LangVersion>9.0</LangVersion>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <UnityVersion Condition="'$(UnityVersion)' == ''">2022.3.62f3</UnityVersion>
     <UnityManaged>C:/Program Files/Unity/Hub/Editor/$(UnityVersion)/Editor/Data/Managed</UnityManaged>
+    <UnityAssembliesDirectory Condition="'$(Il2CppInteropDirectory)' == ''">$(UnityManaged)/UnityEngine</UnityAssembliesDirectory>
+    <UnityAssembliesDirectory Condition="'$(Il2CppInteropDirectory)' != ''">$(Il2CppInteropDirectory)</UnityAssembliesDirectory>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/RuntimeBundles/RuntimeBundles.csproj" />
     <PackageDownload Include="LavaGang.MelonLoader" Version="[0.7.3]" />
     <Reference Include="MelonLoader">
-      <HintPath>$(NuGetPackageRoot)lavagang.melonloader/0.7.3/lib/net35/MelonLoader.dll</HintPath>
+      <HintPath>$(NuGetPackageRoot)lavagang.melonloader/0.7.3/lib/$(MelonFramework)/MelonLoader.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="$(UnityManaged)/UnityEngine/UnityEngine.*.dll"><Private>false</Private></Reference>
+    <Reference Include="$(UnityAssembliesDirectory)/UnityEngine.*.dll"><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(Il2CppInteropDirectory)' != ''">
+    <Reference Include="Il2CppInterop.Runtime"><HintPath>$(Il2CppInteropRuntimePath)</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2Cppmscorlib"><HintPath>$(Il2CppInteropDirectory)/Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

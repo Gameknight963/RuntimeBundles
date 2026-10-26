@@ -1,18 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(Il2CppInteropDirectory)' == ''">netstandard2.1</TargetFramework>
+    <TargetFramework Condition="'$(Il2CppInteropDirectory)' != ''">net6.0</TargetFramework>
+    <DefineConstants Condition="'$(Il2CppInteropDirectory)' != ''">$(DefineConstants);IL2CPP_INTEROP</DefineConstants>
+    <NuGetLockFilePath Condition="'$(Il2CppInteropDirectory)' != ''">packages.il2cpp.lock.json</NuGetLockFilePath>
     <LangVersion>9.0</LangVersion>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <UnityVersion Condition="'$(UnityVersion)' == ''">2021.3.35f1</UnityVersion>
     <UnityManaged Condition="'$(UnityManaged)' == ''">C:/Program Files/Unity/Hub/Editor/$(UnityVersion)/Editor/Data/Managed</UnityManaged>
+    <UnityAssembliesDirectory Condition="'$(Il2CppInteropDirectory)' == ''">$(UnityManaged)/UnityEngine</UnityAssembliesDirectory>
+    <UnityAssembliesDirectory Condition="'$(Il2CppInteropDirectory)' != ''">$(Il2CppInteropDirectory)</UnityAssembliesDirectory>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Schemas/*.bin" />
     <EmbeddedResource Include="Licenses/*.txt" />
     <PackageReference Include="AssetsTools.NET" Version="[3.0.5]" PrivateAssets="all" ExcludeAssets="runtime" />
     <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="[2.0.48]" PrivateAssets="all" />
-    <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="UnityEngine.VideoModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.VideoModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityAssembliesDirectory)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(UnityAssembliesDirectory)/UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.VideoModule"><HintPath>$(UnityAssembliesDirectory)/UnityEngine.VideoModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(Il2CppInteropDirectory)' != ''">
+    <Reference Include="Il2CppInterop.Runtime"><HintPath>$(Il2CppInteropRuntimePath)</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2Cppmscorlib"><HintPath>$(Il2CppInteropDirectory)/Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

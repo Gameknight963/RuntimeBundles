@@ -1,11 +1,18 @@
 using System;
+using System.Collections;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
 namespace RuntimeBundles
 {
-    public sealed class AssetCreationRequest<T> : CustomYieldInstruction where T : UnityEngine.Object
+    public sealed class AssetCreationRequest<T> :
+#if IL2CPP_INTEROP
+        IEnumerator
+#else
+        CustomYieldInstruction
+#endif
+        where T : UnityEngine.Object
     {
         private Task<byte[]> build;
         private readonly string address;
@@ -35,7 +42,15 @@ namespace RuntimeBundles
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
+#if IL2CPP_INTEROP
+        public object Current => null;
+        public bool MoveNext() { return keepWaiting; }
+        public void Reset() { }
+
+        public bool keepWaiting
+#else
         public override bool keepWaiting
+#endif
         {
             get
             {
@@ -63,6 +78,15 @@ namespace RuntimeBundles
 
         private void OnOperationCompleted(AsyncOperation operation) { Poll(); }
 
+        private void RegisterCompletion(AsyncOperation operation)
+        {
+#if IL2CPP_INTEROP
+            operation.add_completed(new Action<AsyncOperation>(OnOperationCompleted));
+#else
+            operation.completed += OnOperationCompleted;
+#endif
+        }
+
         private void Advance()
         {
             if (loading == null)
@@ -73,7 +97,7 @@ namespace RuntimeBundles
                 loading = AssetBundle.LoadFromMemoryAsync(build.Result);
                 build = null;
                 if (loading == null) throw new InvalidOperationException("Unity could not start loading the generated bundle.");
-                loading.completed += OnOperationCompleted;
+                RegisterCompletion(loading);
             }
             if (!loading.isDone) return;
             bundle = loading.assetBundle;
@@ -83,10 +107,14 @@ namespace RuntimeBundles
             if (asset == null)
             {
                 asset = bundle.LoadAssetAsync<T>(address);
-                asset.completed += OnOperationCompleted;
+                RegisterCompletion(asset);
             }
             if (!asset.isDone) return;
+#if IL2CPP_INTEROP
+            Result = asset.asset == null ? null : asset.asset.Cast<T>();
+#else
             Result = asset.asset as T;
+#endif
             if (Result == null) throw new InvalidOperationException("Unity could not deserialize the generated asset.");
             if (Result is Shader shader && !shader.isSupported) throw new InvalidOperationException("Unity could not create a supported Shader.");
             retain(Result, bundle);
