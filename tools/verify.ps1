@@ -5,11 +5,15 @@ param(
     [int]$BuildTimeoutSeconds = 900,
     [int]$PlayerTimeoutSeconds = 90,
     [ValidateSet('d3d11', 'd3d12')][string]$GraphicsApi = 'd3d11',
+    [ValidateSet('Mono', 'IL2CPP')][string]$ScriptingBackend = 'Mono',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
+$ScriptingBackend = if ($ScriptingBackend -ieq 'IL2CPP') { 'IL2CPP' } else { 'Mono' }
+$GraphicsApi = $GraphicsApi.ToLowerInvariant()
 $repo = Split-Path -Parent $PSScriptRoot
 $artifactRoot = Join-Path $repo 'artifacts'
+if ($ScriptingBackend -eq 'IL2CPP') { $artifactRoot = Join-Path $artifactRoot 'il2cpp' }
 New-Item -ItemType Directory -Force -Path $artifactRoot | Out-Null
 if (-not $SkipBuild) {
     $libraryOutput = Join-Path $artifactRoot 'runtime-library'
@@ -38,17 +42,22 @@ function Invoke-TimedProcess {
 $matrix = @()
 foreach ($version in $Versions) {
     if ($version -notmatch '^\d+\.\d+\.\d+[abfp]\d+$') { throw "Invalid version: $version" }
-    $row = [ordered]@{ version = $version; graphicsApi = $GraphicsApi; passed = $false; error = $null; report = $null }
+    $row = [ordered]@{ version = $version; graphicsApi = $GraphicsApi; scriptingBackend = $ScriptingBackend; passed = $false; error = $null; report = $null }
     $runRoot = Join-Path $artifactRoot $version
     New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
     try {
         $unity = Join-Path $UnityRoot "$version\Editor\Unity.exe"
         if (-not (Test-Path -LiteralPath $unity)) { throw "Unity installation missing: $unity" }
+        $cppPlayer = Join-Path $UnityRoot "$version\Editor\Data\PlaybackEngines\windowsstandalonesupport\Variations\win64_player_nondevelopment_il2cpp"
+        if ($ScriptingBackend -eq 'IL2CPP' -and -not $SkipBuild -and -not (Test-Path -LiteralPath $cppPlayer)) {
+            throw "Windows IL2CPP build support is missing for Unity $version."
+        }
         $project = Join-Path $runRoot 'project'
         $player = Join-Path $runRoot 'player\Verification.exe'
         if (-not $SkipBuild) {
             New-Item -ItemType Directory -Force -Path "$project\Assets\RuntimeBundles", "$project\Packages", "$project\ProjectSettings" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\*.cs" -Destination "$project\Assets" -Force
+            Copy-Item -LiteralPath "$repo\tests\UnityHarness\link.xml" -Destination "$project\Assets\link.xml" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\ReferenceShader.shader" -Destination "$project\Assets\ReferenceShader.shader" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\BindingsReference.shader" -Destination "$project\Assets\BindingsReference.shader" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\ComputeReference.compute" -Destination "$project\Assets\ComputeReference.compute" -Force
@@ -71,6 +80,7 @@ foreach ($version in $Versions) {
             [IO.File]::WriteAllText("$project\Packages\manifest.json", '{"dependencies":{"com.unity.modules.assetbundle":"1.0.0","com.unity.modules.jsonserialize":"1.0.0","com.unity.modules.video":"1.0.0","com.unity.modules.audio":"1.0.0","com.unity.modules.imageconversion":"1.0.0"}}')
             [IO.File]::WriteAllText("$project\ProjectSettings\ProjectVersion.txt", "m_EditorVersion: $version`n")
             $env:RUNTIME_BUNDLES_PLAYER_OUTPUT = $player
+            $env:RUNTIME_BUNDLES_SCRIPTING_BACKEND = $ScriptingBackend
             Write-Host "[$version] Building standalone verification player..."
             $buildCode = Invoke-TimedProcess $unity @('-batchmode', '-quit', '-projectPath', $project, '-buildTarget', 'Win64', '-executeMethod', 'HarnessBuild.Build', '-logFile', "$runRoot\build.log") $BuildTimeoutSeconds
             if ($buildCode -ne 0) {
@@ -88,7 +98,7 @@ foreach ($version in $Versions) {
         $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
         $row.report = $report
         $expectedApi = if ($GraphicsApi -eq 'd3d11') { 'Direct3D11' } else { 'Direct3D12' }
-        $row.passed = ($playerCode -eq 0 -and $result.passed -and $result.unityVersion -eq $version -and $result.graphicsApi -eq $expectedApi -and $result.cases.Count -gt 0)
+        $row.passed = ($playerCode -eq 0 -and $result.passed -and $result.unityVersion -eq $version -and $result.graphicsApi -eq $expectedApi -and $result.scriptingBackend -eq $ScriptingBackend -and $result.cases.Count -gt 0)
         if (-not $row.passed) { $row.error = "Verification failed; exit code $playerCode" }
         Write-Host "[$version] Passed: $($row.passed) ($($result.cases.Count) cases)"
     } catch {

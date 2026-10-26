@@ -55,6 +55,9 @@ namespace RuntimeBundles
                 field["m_Description"].AsString = property.Name;
                 field["m_Type"].AsInt = (int)property.Kind;
                 for (int i = 0; i < 4; i++) field["m_DefValue[" + i + "]"].AsFloat = property.DefaultValue[i];
+                if (property.Kind == ShaderPropertyKind.Integer)
+                    // Unity interprets the bits of this float storage as an integer.
+                    field["m_DefValue[0]"].AsFloat = BitConverter.Int32BitsToSingle(property.DefaultInteger);
                 field["m_DefTexture"]["m_DefaultName"].AsString = property.DefaultTexture;
                 field["m_DefTexture"]["m_TexDim"].AsInt = property.Kind == ShaderPropertyKind.Texture ? (int)property.TextureDimension : 1;
             }

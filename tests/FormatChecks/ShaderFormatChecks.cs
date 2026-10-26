@@ -43,6 +43,32 @@ float4 Frag() : SV_Target { return float4(0.2, 0.7, 0.4, 1.0); }
         require(ShaderBundleBuilder.Build("2022.3.62f3", "vertex-id", vertexId).Length > 0, "System vertex inputs");
         byte[] custom = ShaderBundleBuilder.Build("2022.3.62f3", "custom-entry", Source.Replace("Vert(", "MyVertex("), "MyVertex");
         require(custom.Length > 0, "Custom vertex entry point");
+        string conditionalConstant = @"
+#ifdef RED
+float4 _Red;
+#define VALUE _Red
+#else
+float4 _Green;
+#define VALUE _Green
+#endif
+" + Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", "return VALUE;");
+        RejectVariantOverlap(conditionalConstant, require);
+        string conditionalTexture = @"
+#ifdef RED
+Texture2D _Red : register(t0); SamplerState sampler_Red;
+#define VALUE _Red.Sample(sampler_Red, float2(0.5,0.5))
+#else
+Texture2D _Green : register(t0); SamplerState sampler_Green;
+#define VALUE _Green.Sample(sampler_Green, float2(0.5,0.5))
+#endif
+" + Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", "return VALUE;");
+        RejectVariantOverlap(conditionalTexture, require);
+    }
+
+    private static void RejectVariantOverlap(string source, Action<bool, string> require)
+    {
+        ShaderDefinition definition = new() { Keywords = new[] { "RED" }, Passes = new[] { new ShaderPass { Source = source } } };
+        Reject<NotSupportedException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "conflicting-bindings", definition), require);
     }
 
     private static byte[] Inspect(byte[] bytes, string path, Action<bool, string> require)

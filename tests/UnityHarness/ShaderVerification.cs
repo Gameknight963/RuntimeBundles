@@ -306,6 +306,99 @@ float4 Frag(Output input):SV_Target { return input.color; }
         }
     }
 
+    public static void RunMoreBindings(BundleVerification.CaseResult result)
+    {
+        Shader shader = null;
+        Material material = null;
+        RenderTexture target = null;
+        Texture2D image = null;
+        RenderTexture previous = RenderTexture.active;
+        try
+        {
+            string source = "cbuffer Values : register(b1) { int _Index; float4 _Values[2]; }; cbuffer Transform : register(b3) { float4x4 _Matrix; }; " +
+                Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", "return mul(_Matrix, _Values[_Index]);");
+            shader = Shaders.Create(new ShaderDefinition
+            {
+                Properties = new[]
+                {
+                    new ShaderProperty { Name = "_Index", Kind = ShaderPropertyKind.Integer, DefaultInteger = 1 },
+                    new ShaderProperty { Name = "_Max", Kind = ShaderPropertyKind.Integer, DefaultInteger = int.MaxValue },
+                    new ShaderProperty { Name = "_Min", Kind = ShaderPropertyKind.Integer, DefaultInteger = int.MinValue }
+                },
+                Passes = new[] { new ShaderPass { Source = source } }
+            });
+            material = new Material(shader);
+            if (material.GetInteger("_Index") != 1) throw new Exception("Integer property default mismatch: " + material.GetInteger("_Index"));
+            if (material.GetInteger("_Max") != int.MaxValue || material.GetInteger("_Min") != int.MinValue)
+                throw new Exception("Integer property defaults lost precision.");
+            material.SetVectorArray("_Values", new[] { new Vector4(0.8f, 0.1f, 0.2f, 1), new Vector4(0.2f, 0.7f, 0.4f, 1) });
+            material.SetMatrix("_Matrix", Matrix4x4.identity);
+            target = new RenderTexture(32, 32, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            target.Create();
+            image = new Texture2D(32, 32, TextureFormat.RGB24, false, true);
+            CheckPixel(material, target, image, new Color(0.2f, 0.7f, 0.4f));
+            material.SetInteger("_Index", 0);
+            material.SetMatrix("_Matrix", Matrix4x4.Scale(new Vector3(0.5f, 1, 1)));
+            CheckPixel(material, target, image, new Color(0.4f, 0.1f, 0.2f));
+            Color expected = new(0.3f, 0.6f, 0.8f, 1);
+            Color[] pixels = new Color[8];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = expected;
+            Texture3D volume = new(2, 2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                volume.SetPixels(pixels); volume.Apply();
+                CheckTextureDimension(volume, "Texture3D", "float3(0.5,0.5,0.5)", UnityEngine.Rendering.TextureDimension.Tex3D, target, image, expected);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(volume); }
+            Cubemap cube = new(2, TextureFormat.RGBA32, false);
+            try
+            {
+                Color[] face = new[] { expected, expected, expected, expected };
+                for (int i = 0; i < 6; i++) cube.SetPixels(face, (CubemapFace)i);
+                cube.Apply();
+                CheckTextureDimension(cube, "TextureCube", "float3(1,0,0)", UnityEngine.Rendering.TextureDimension.Cube, target, image, expected);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(cube); }
+            Texture2DArray array = new(2, 2, 2, TextureFormat.RGBA32, false, true);
+            try
+            {
+                array.SetPixels(new[] { Color.red, Color.red, Color.red, Color.red }, 0);
+                array.SetPixels(new[] { expected, expected, expected, expected }, 1); array.Apply();
+                CheckTextureDimension(array, "Texture2DArray", "float3(0.5,0.5,1)", UnityEngine.Rendering.TextureDimension.Tex2DArray, target, image, expected);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(array); }
+            result.passed = true;
+        }
+        catch (Exception ex) { result.error = ex.ToString(); Debug.LogException(ex); }
+        finally
+        {
+            RenderTexture.active = previous;
+            if (material != null) UnityEngine.Object.DestroyImmediate(material);
+            Shaders.Release(shader);
+            if (target != null) { target.Release(); UnityEngine.Object.DestroyImmediate(target); }
+            if (image != null) UnityEngine.Object.DestroyImmediate(image);
+        }
+    }
+
+    private static void CheckTextureDimension(Texture texture, string type, string coordinate, UnityEngine.Rendering.TextureDimension dimension, RenderTexture target, Texture2D image, Color expected)
+    {
+        Shader shader = null;
+        Material material = null;
+        try
+        {
+            string source = type + " _Data; SamplerState sampler_Data; " + Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", "return _Data.Sample(sampler_Data, " + coordinate + ");");
+            shader = Shaders.Create(new ShaderDefinition
+            {
+                Properties = new[] { new ShaderProperty { Name = "_Data", Kind = ShaderPropertyKind.Texture, TextureDimension = dimension } },
+                Passes = new[] { new ShaderPass { Source = source } }
+            });
+            material = new Material(shader);
+            material.SetTexture("_Data", texture);
+            CheckPixel(material, target, image, expected);
+        }
+        finally { if (material != null) UnityEngine.Object.DestroyImmediate(material); Shaders.Release(shader); }
+    }
+
     private static void CheckPixel(Material material, RenderTexture target, Texture2D image, Color expected, int pass = 0)
     {
         RenderTexture.active = target;

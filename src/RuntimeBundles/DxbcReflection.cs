@@ -10,7 +10,7 @@ namespace RuntimeBundles
         internal sealed class Constant
         {
             internal string Name;
-            internal int Offset, Type, Rows, Columns, ArraySize;
+            internal int Offset, Type, Rows, Columns, ArraySize, ByteSize;
             internal bool Matrix;
         }
 
@@ -124,7 +124,7 @@ namespace RuntimeBundles
                         throw new NotSupportedException("Matrix constants must have four columns.");
                     buffer.Constants.Add(new Constant
                     {
-                        Name = Name(start, variable), Offset = Int(variable + 4), Type = scalar == 3 ? 0 : 1,
+                        Name = Name(start, variable), Offset = Int(variable + 4), ByteSize = Int(variable + 8), Type = scalar == 3 ? 0 : 1,
                         Rows = Short(type + 4), Columns = Short(type + 6), ArraySize = Short(type + 8), Matrix = category == 3
                     });
                 }
@@ -205,22 +205,39 @@ namespace RuntimeBundles
             foreach (Buffer incoming in other.Buffers)
             {
                 Buffer existing = Buffers.Find(buffer => buffer.Name == incoming.Name);
-                if (existing == null) { Buffers.Add(incoming); continue; }
+                if (existing == null)
+                {
+                    if (Buffers.Exists(buffer => buffer.Slot == incoming.Slot))
+                        throw new NotSupportedException("Different constant buffers cannot share a register across keyword variants: " + incoming.Name);
+                    Buffers.Add(incoming);
+                    continue;
+                }
                 if (existing.Slot != incoming.Slot || existing.Size != incoming.Size)
                     throw new NotSupportedException("Keep constant-buffer layouts identical across keyword variants: " + incoming.Name);
                 foreach (Constant constant in incoming.Constants)
                 {
                     Constant previous = existing.Constants.Find(item => item.Name == constant.Name);
-                    if (previous == null) existing.Constants.Add(constant);
+                    if (previous == null)
+                    {
+                        foreach (Constant occupied in existing.Constants)
+                            if ((long)constant.Offset < (long)occupied.Offset + occupied.ByteSize && (long)occupied.Offset < (long)constant.Offset + constant.ByteSize)
+                                throw new NotSupportedException("Keep constant-buffer declarations identical across keyword variants: " + constant.Name + " overlaps " + occupied.Name);
+                        existing.Constants.Add(constant);
+                    }
                     else if (previous.Offset != constant.Offset || previous.Type != constant.Type || previous.Rows != constant.Rows ||
-                        previous.Columns != constant.Columns || previous.ArraySize != constant.ArraySize || previous.Matrix != constant.Matrix)
+                        previous.Columns != constant.Columns || previous.ArraySize != constant.ArraySize || previous.Matrix != constant.Matrix || previous.ByteSize != constant.ByteSize)
                         throw new NotSupportedException("Keep constant types and offsets identical across keyword variants: " + constant.Name);
                 }
             }
             foreach (Texture incoming in other.Textures)
             {
                 Texture previous = Textures.Find(texture => texture.Name == incoming.Name);
-                if (previous == null) Textures.Add(incoming);
+                if (previous == null)
+                {
+                    if (Textures.Exists(texture => texture.Slot == incoming.Slot))
+                        throw new NotSupportedException("Different textures cannot share a register across keyword variants: " + incoming.Name);
+                    Textures.Add(incoming);
+                }
                 else if (previous.Slot != incoming.Slot || previous.Sampler != incoming.Sampler || previous.Dimension != incoming.Dimension)
                     throw new NotSupportedException("Keep resource registers identical across keyword variants: " + incoming.Name);
             }

@@ -21,6 +21,7 @@ public sealed class BundleVerification : MonoBehaviour
         public string unityVersion;
         public string platform;
         public string graphicsApi;
+        public string scriptingBackend;
         public string startedUtc;
         public bool passed;
         public List<CaseResult> cases = new();
@@ -36,6 +37,11 @@ public sealed class BundleVerification : MonoBehaviour
             unityVersion = Application.unityVersion,
             platform = Application.platform.ToString(),
             graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
+#if ENABLE_IL2CPP
+            scriptingBackend = "IL2CPP",
+#else
+            scriptingBackend = "Mono",
+#endif
             startedUtc = DateTime.UtcNow.ToString("O")
         };
         TextAssetData[][] cases = new[]
@@ -118,6 +124,9 @@ public sealed class BundleVerification : MonoBehaviour
             yield return VideoVerification.Run(videoCheck, fixture);
         }
         CaseResult asynchronous = new() { name = "async-assets-errors-cancellation-lifetime" };
+        CaseResult videoReference = new() { name = "video-editor-reference-playback-seek-audio" };
+        result.cases.Add(videoReference);
+        yield return VideoVerification.Run(videoReference, "red-blue.mp4", true);
         result.cases.Add(asynchronous);
         yield return AsyncVerification.Run(asynchronous);
         foreach (bool reference in new[] { true, false })
@@ -129,6 +138,12 @@ public sealed class BundleVerification : MonoBehaviour
         CaseResult asynchronousCompute = new() { name = "compute-async-errors-cancellation" };
         result.cases.Add(asynchronousCompute);
         yield return ComputeVerification.RunAsync(asynchronousCompute);
+        CaseResult stability = new() { name = "async-snapshots-parallel-cancellation-threading-leaks" };
+        result.cases.Add(stability);
+        yield return StabilityVerification.Run(stability);
+        CaseResult extraBindings = new() { name = "shader-integers-arrays-volume-cube-texture-array" };
+        result.cases.Add(extraBindings);
+        ShaderVerification.RunMoreBindings(extraBindings);
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

@@ -15,6 +15,9 @@ namespace RuntimeBundles
         private AssetBundleRequest asset;
         private AssetBundle bundle;
         private bool done;
+        private bool advancing;
+        private int cancelRequested;
+        private readonly int ownerThread;
 
         public T Result { get; private set; }
         public Exception Error { get; private set; }
@@ -26,7 +29,10 @@ namespace RuntimeBundles
             this.address = address;
             this.retain = retain;
             this.cancellation = cancellation;
+            ownerThread = Thread.CurrentThread.ManagedThreadId;
             build = Task.Run(builder, cancellation);
+            _ = build.ContinueWith(ObserveFailure, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
         public override bool keepWaiting
@@ -40,28 +46,45 @@ namespace RuntimeBundles
 
         private void Poll()
         {
-            if (done) return;
+            if (Thread.CurrentThread.ManagedThreadId != ownerThread)
+                throw new InvalidOperationException("Poll asset creation requests on Unity's main thread.");
+            if (done || advancing) return;
+            advancing = true;
             try { Advance(); }
             catch (Exception error) { Finish(error); }
+            finally { advancing = false; }
         }
+
+        public void Cancel() { Interlocked.Exchange(ref cancelRequested, 1); }
+
+        private bool CancellationRequested => cancellation.IsCancellationRequested || Volatile.Read(ref cancelRequested) != 0;
+
+        private static void ObserveFailure(Task<byte[]> task) { _ = task.Exception; }
+
+        private void OnOperationCompleted(AsyncOperation operation) { Poll(); }
 
         private void Advance()
         {
             if (loading == null)
             {
                 if (!build.IsCompleted) return;
+                if (CancellationRequested || build.IsCanceled) { FinishCanceled(); return; }
                 if (build.IsFaulted) { Finish(build.Exception.InnerException); return; }
-                if (cancellation.IsCancellationRequested || build.IsCanceled) { FinishCanceled(); return; }
                 loading = AssetBundle.LoadFromMemoryAsync(build.Result);
                 build = null;
                 if (loading == null) throw new InvalidOperationException("Unity could not start loading the generated bundle.");
+                loading.completed += OnOperationCompleted;
             }
             if (!loading.isDone) return;
             bundle = loading.assetBundle;
             if (asset != null && !asset.isDone) return;
-            if (cancellation.IsCancellationRequested) { FinishCanceled(); return; }
+            if (CancellationRequested) { FinishCanceled(); return; }
             if (bundle == null) throw new InvalidOperationException("Unity rejected the generated bundle.");
-            if (asset == null) asset = bundle.LoadAssetAsync<T>(address);
+            if (asset == null)
+            {
+                asset = bundle.LoadAssetAsync<T>(address);
+                asset.completed += OnOperationCompleted;
+            }
             if (!asset.isDone) return;
             Result = asset.asset as T;
             if (Result == null) throw new InvalidOperationException("Unity could not deserialize the generated asset.");

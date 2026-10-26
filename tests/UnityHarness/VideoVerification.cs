@@ -10,9 +10,9 @@ using UnityEngine.Video;
 
 public static class VideoVerification
 {
-    public static IEnumerator Run(BundleVerification.CaseResult result, string fixture = "red-blue.mp4")
+    public static IEnumerator Run(BundleVerification.CaseResult result, string fixture = "red-blue.mp4", bool reference = false)
     {
-        IEnumerator test = Test(fixture);
+        IEnumerator test = Test(fixture, reference);
         try
         {
             while (true)
@@ -28,7 +28,7 @@ public static class VideoVerification
         finally { (test as IDisposable)?.Dispose(); }
     }
 
-    private static IEnumerator Test(string fixture)
+    private static IEnumerator Test(string fixture, bool reference)
     {
         bool silent = fixture == "silent.mp4";
         bool mono = fixture == "mono.mp4";
@@ -37,13 +37,19 @@ public static class VideoVerification
         uint sampleRate = mono ? 44100u : 48000u;
         byte[] bytes = File.ReadAllBytes(Path.Combine(Application.streamingAssetsPath, fixture));
         VideoClip clip = null, other = null;
+        AssetBundle referenceBundle = null;
         GameObject host = null;
         RenderTexture texture = null;
         NativeArray<float> samples = default;
         try
         {
-            clip = VideoClips.Create(bytes, "runtime-red-blue");
-            Require(clip.name == "runtime-red-blue", "Clip name mismatch.");
+            if (reference)
+            {
+                referenceBundle = AssetBundle.LoadFromFile(Path.Combine(Path.GetDirectoryName(Application.dataPath), "reference", "video.bundle"));
+                clip = referenceBundle.LoadAsset<VideoClip>("assets/referencevideo.mp4");
+            }
+            else clip = VideoClips.Create(bytes, "runtime-red-blue");
+            Require(clip.name == (reference ? "ReferenceVideo" : "runtime-red-blue"), "Clip name mismatch.");
             Require(clip.width == width && clip.height == height, "Clip dimensions mismatch.");
             double expectedRate = silent ? 24000.0 / 1001 : 30;
             Require(clip.frameCount == (silent ? 24UL : 60UL) && Math.Abs(clip.frameRate - expectedRate) < 0.001, "Clip timing mismatch.");
@@ -103,7 +109,9 @@ public static class VideoVerification
             player.Pause();
             yield return null;
             Color red = Pixel(texture);
-            Require(silent ? red.g > 0.3f && red.r < 0.2f && red.b < 0.2f : red.r > 0.6f && red.b < 0.3f,
+            deadline = Time.realtimeSinceStartup + 2;
+            while (!ExpectedColor(red, silent, false) && Time.realtimeSinceStartup < deadline) { yield return null; red = Pixel(texture); }
+            Require(ExpectedColor(red, silent, false),
                 "Unexpected decoded frame: " + red);
             bool seekDone = false;
             player.seekCompleted += source => seekDone = true;
@@ -111,18 +119,34 @@ public static class VideoVerification
             player.time = silent ? 0.6 : 1.5;
             long seekFrame = silent ? 12 : 40;
             deadline = Time.realtimeSinceStartup + 10;
-            while ((!seekDone || lastFrame < seekFrame) && error == null && Time.realtimeSinceStartup < deadline) yield return null;
+            while ((!seekDone || lastFrame < seekFrame) && error == null && Time.realtimeSinceStartup < deadline)
+            { DrainAudio(provider, samples); yield return null; }
             Require(error == null, "Video seek error: " + error);
             Require(seekDone && lastFrame >= seekFrame, "Video seek timed out.");
+            // Present a fresh decoded frame after a paused seek before reading its texture.
+            long steppedFrame = lastFrame;
+            Require(player.canStep, "Video cannot step after seeking.");
+            player.StepForward();
+            deadline = Time.realtimeSinceStartup + 5;
+            while (lastFrame <= steppedFrame && error == null && Time.realtimeSinceStartup < deadline)
+            { DrainAudio(provider, samples); yield return null; }
+            Require(error == null && lastFrame > steppedFrame, "Video did not advance after a paused seek.");
+            player.Play();
             yield return null;
             Color blue = Pixel(texture);
-            Require(silent ? blue.g > 0.3f && blue.r < 0.2f && blue.b < 0.2f : blue.b > 0.6f && blue.r < 0.3f,
-                "Unexpected decoded frame after seek: " + blue);
+            deadline = Time.realtimeSinceStartup + 2;
+            while (!ExpectedColor(blue, silent, true) && error == null && Time.realtimeSinceStartup < deadline)
+            { DrainAudio(provider, samples); yield return null; blue = Pixel(texture); }
+            player.Pause();
+            Require(error == null, "Video playback after seek failed: " + error);
+            Require(ExpectedColor(blue, silent, true),
+                "Unexpected decoded frame after seek: " + blue + "; frame=" + player.frame + "; time=" + player.time);
             byte[] png = Snapshot(texture);
             File.WriteAllBytes(Path.Combine(Application.streamingAssetsPath, "..", "..", fixture + "-frame.png"), png);
             player.Stop();
             player.clip = null;
-            Require(VideoClips.Release(clip), "Clip release failed.");
+            if (reference) { referenceBundle.Unload(true); referenceBundle = null; }
+            else Require(VideoClips.Release(clip), "Clip release failed.");
             Require(clip == null, "Released clip is still alive.");
             clip = null;
         }
@@ -135,9 +159,19 @@ public static class VideoVerification
                 UnityEngine.Object.Destroy(host);
             }
             VideoClips.Release(clip); VideoClips.Release(other);
+            if (referenceBundle != null) referenceBundle.Unload(true);
             if (texture != null) { texture.Release(); UnityEngine.Object.Destroy(texture); }
             if (samples.IsCreated) samples.Dispose();
         }
+    }
+
+    private static void DrainAudio(AudioSampleProvider provider, NativeArray<float> samples)
+    { if (provider != null && provider.availableSampleFrameCount > 0) provider.ConsumeSampleFrames(samples); }
+
+    private static bool ExpectedColor(Color color, bool silent, bool afterSeek)
+    {
+        return silent ? color.g > 0.3f && color.r < 0.2f && color.b < 0.2f :
+            afterSeek ? color.b > 0.6f && color.r < 0.3f : color.r > 0.6f && color.b < 0.3f;
     }
 
     private static Color Pixel(RenderTexture texture)

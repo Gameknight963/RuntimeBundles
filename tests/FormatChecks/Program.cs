@@ -119,6 +119,7 @@ Reject(() => TextBundleBuilder.Build("2022.3.62f3", "x",
     new TextAssetData("assets/x", "y", Array.Empty<byte>())), "duplicate normalized address");
 byte[] movie = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "red-blue.mp4"));
 Mp4VideoInfo movieInfo = Mp4VideoInfo.Read(movie);
+Mp4FormatChecks.Run(movie, Require);
 Require(movieInfo.Width == 64 && movieInfo.Height == 48, "MP4 dimensions");
 Require(movieInfo.FrameCount == 60 && Math.Abs(movieInfo.FrameRate - 30) < 0.001, "MP4 frame timing");
 Require(movieInfo.AudioTracks.Count == 1 && movieInfo.AudioTracks[0].Channels == 2 &&

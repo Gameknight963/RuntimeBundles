@@ -71,10 +71,13 @@ namespace RuntimeBundles
                     Box minf = Required(media, "minf");
                     Box table = Required(Boxes(minf.Data, minf.End), "stbl");
                     List<Box> samples = Boxes(table.Data, table.End);
+                    uint sampleCount = ValidateSamples(samples, top);
                     Box description = Required(samples, "stsd");
                     if (U32(description.Data + 4, description.End) != 1)
                         throw new NotSupportedException("Tracks with multiple sample descriptions are not supported.");
-                    Box entry = Boxes(description.Data + 8, description.End).Single();
+                    List<Box> entries = Boxes(description.Data + 8, description.End);
+                    if (entries.Count != 1) throw new InvalidDataException("MP4 sample description count is incorrect.");
+                    Box entry = entries[0];
                     if (kind == "vide")
                     {
                         if (foundVideo) throw new NotSupportedException("MP4 must contain exactly one video track.");
@@ -103,12 +106,13 @@ namespace RuntimeBundles
                         {
                             uint count = U32(timing.Data + 8 + i * 8, timing.End);
                             uint delta = U32(timing.Data + 12 + i * 8, timing.End);
-                            frames = checked(frames + count);
-                            ticks = checked(ticks + (ulong)count * delta);
+                            ulong duration = (ulong)count * delta;
+                            if (duration > ulong.MaxValue - ticks) throw new InvalidDataException("MP4 timing table overflows its duration.");
+                            frames += count;
+                            ticks += duration;
                         }
                         if (frames == 0 || ticks == 0) throw new InvalidDataException("Video has no timed frames.");
-                        Box[] sizes = samples.Where(b => b.Type == "stsz" || b.Type == "stz2").ToArray();
-                        if (sizes.Length != 1 || U32(sizes[0].Data + 8, sizes[0].End) != frames)
+                        if (sampleCount != frames)
                             throw new InvalidDataException("MP4 sample count disagrees with its timing table.");
                         result.FrameCount = frames;
                         result.FrameRate = (double)frames * scale / ticks;
@@ -116,6 +120,7 @@ namespace RuntimeBundles
                         // VideoClip metadata cannot currently express in this profile.
                         Box tkhd = Required(trackBoxes, "tkhd");
                         Need(tkhd.Data, 1, tkhd.End);
+                        if (bytes[tkhd.Data] > 1) throw new NotSupportedException("Unknown MP4 track header version.");
                         int matrix = tkhd.Data + (bytes[tkhd.Data] == 1 ? 52 : 40);
                         if (U32(matrix, tkhd.End) != 65536 || U32(matrix + 4, tkhd.End) != 0 ||
                             U32(matrix + 12, tkhd.End) != 0 || U32(matrix + 16, tkhd.End) != 65536)
@@ -138,6 +143,49 @@ namespace RuntimeBundles
                 if (audio.Count > ushort.MaxValue) throw new NotSupportedException("Too many audio tracks.");
                 result.AudioTracks = audio.AsReadOnly();
                 return result;
+            }
+
+            private uint ValidateSamples(List<Box> samples, List<Box> top)
+            {
+                Box[] sizes = samples.Where(box => box.Type == "stsz" || box.Type == "stz2").ToArray();
+                if (sizes.Length != 1) throw new InvalidDataException("Expected one MP4 sample size table.");
+                Box table = sizes[0];
+                uint count = U32(table.Data + 8, table.End);
+                if (count == 0 || count > int.MaxValue) throw new InvalidDataException("Invalid MP4 sample count.");
+                int bits = table.Type == "stsz" ? 32 : (int)(U32(table.Data + 4, table.End) & 255);
+                if (table.Type == "stz2" && bits != 4 && bits != 8 && bits != 16) throw new InvalidDataException("Invalid MP4 compact sample size.");
+                uint fixedSize = table.Type == "stsz" ? U32(table.Data + 4, table.End) : 0;
+                ulong required = fixedSize == 0 ? ((ulong)count * (uint)bits + 7) / 8 : 0;
+                if (required > (ulong)(table.End - table.Data - 12)) throw new InvalidDataException("Truncated MP4 sample size table.");
+                ulong dataSize = (ulong)fixedSize * count;
+                if (fixedSize == 0)
+                    for (int i = 0; i < count; i++)
+                    {
+                        int offset = table.Data + 12;
+                        dataSize += bits == 32 ? U32(offset + i * 4, table.End) : bits == 16 ? U16(offset + i * 2, table.End) :
+                            bits == 8 ? bytes[offset + i] : (uint)((bytes[offset + i / 2] >> (i % 2 == 0 ? 4 : 0)) & 15);
+                    }
+                ulong mediaSize = 0;
+                foreach (Box box in top)
+                    if (box.Type == "mdat") mediaSize += (uint)(box.End - box.Data);
+                if (dataSize == 0 || dataSize > mediaSize) throw new InvalidDataException("MP4 samples exceed the media data.");
+                Box[] offsets = samples.Where(box => box.Type == "stco" || box.Type == "co64").ToArray();
+                if (offsets.Length != 1) throw new InvalidDataException("Expected one MP4 chunk offset table.");
+                Box chunks = offsets[0];
+                uint chunkCount = U32(chunks.Data + 4, chunks.End);
+                int stride = chunks.Type == "co64" ? 8 : 4;
+                if (chunkCount == 0 || chunkCount > (chunks.End - chunks.Data - 8) / stride)
+                    throw new InvalidDataException("Invalid MP4 chunk offset table.");
+                for (int i = 0; i < chunkCount; i++)
+                {
+                    int position = chunks.Data + 8 + i * stride;
+                    ulong offset = stride == 8 ? ((ulong)U32(position, chunks.End) << 32) | U32(position + 4, chunks.End) : U32(position, chunks.End);
+                    bool insideMedia = false;
+                    foreach (Box box in top)
+                        if (box.Type == "mdat" && offset >= (ulong)box.Data && offset < (ulong)box.End) { insideMedia = true; break; }
+                    if (!insideMedia) throw new InvalidDataException("MP4 chunk points outside the media data.");
+                }
+                return count;
             }
 
             private void ReadAacConfiguration(Box esds, ref ushort channels, ref uint sampleRate)

@@ -48,6 +48,7 @@ namespace RuntimeBundles
         public string Name { get; set; } = "";
         public ShaderPropertyKind Kind { get; set; } = ShaderPropertyKind.Float;
         public Vector4 DefaultValue { get; set; }
+        public int DefaultInteger { get; set; }
         public TextureDimension TextureDimension { get; set; } = TextureDimension.Tex2D;
         public string DefaultTexture { get; set; } = "white";
 

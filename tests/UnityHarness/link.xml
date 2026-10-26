@@ -1,0 +1,3 @@
+<linker>
+  <assembly fullname="RuntimeBundles" preserve="all" />
+</linker>

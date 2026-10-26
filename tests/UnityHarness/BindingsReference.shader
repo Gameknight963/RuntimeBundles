@@ -2,6 +2,7 @@ Shader "RuntimeBundles/BindingsReference"
 {
     Properties
     {
+        _Index ("Index", Integer) = 1
         _Tint ("Tint", Color) = (1,1,1,1)
         _Scale ("Scale", Float) = 1
         _MainTex ("Texture", 2D) = "white" {}
