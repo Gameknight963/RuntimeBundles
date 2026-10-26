@@ -4,6 +4,7 @@ param(
     [string]$UnityRoot = 'C:\Program Files\Unity\Hub\Editor',
     [int]$BuildTimeoutSeconds = 900,
     [int]$PlayerTimeoutSeconds = 90,
+    [ValidateSet('d3d11', 'd3d12')][string]$GraphicsApi = 'd3d11',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -37,7 +38,7 @@ function Invoke-TimedProcess {
 $matrix = @()
 foreach ($version in $Versions) {
     if ($version -notmatch '^\d+\.\d+\.\d+[abfp]\d+$') { throw "Invalid version: $version" }
-    $row = [ordered]@{ version = $version; passed = $false; error = $null; report = $null }
+    $row = [ordered]@{ version = $version; graphicsApi = $GraphicsApi; passed = $false; error = $null; report = $null }
     $runRoot = Join-Path $artifactRoot $version
     New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
     try {
@@ -49,6 +50,7 @@ foreach ($version in $Versions) {
             New-Item -ItemType Directory -Force -Path "$project\Assets\RuntimeBundles", "$project\Packages", "$project\ProjectSettings" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\*.cs" -Destination "$project\Assets" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\ReferenceShader.shader" -Destination "$project\Assets\ReferenceShader.shader" -Force
+            Copy-Item -LiteralPath "$repo\tests\UnityHarness\BindingsReference.shader" -Destination "$project\Assets\BindingsReference.shader" -Force
             New-Item -ItemType Directory -Force -Path "$project\Assets\Editor" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\Editor\*.cs" -Destination "$project\Assets\Editor" -Force
             # Replace source copies from older harness runs with the distributable DLL.
@@ -59,7 +61,9 @@ foreach ($version in $Versions) {
                 }
             }
             Copy-Item -LiteralPath "$libraryOutput\RuntimeBundles.dll" -Destination "$project\Assets\RuntimeBundles\RuntimeBundles.dll" -Force
-            Copy-Item -LiteralPath "$libraryOutput\AssetsTools.NET.dll" -Destination "$project\Assets\RuntimeBundles\AssetsTools.NET.dll" -Force
+            foreach ($oldDependency in @("$project\Assets\RuntimeBundles\AssetsTools.NET.dll", "$project\Assets\RuntimeBundles\AssetsTools.NET.dll.meta")) {
+                if (Test-Path -LiteralPath $oldDependency) { Remove-Item -LiteralPath $oldDependency -Force }
+            }
             New-Item -ItemType Directory -Force -Path "$project\Assets\StreamingAssets" | Out-Null
             Copy-Item -Path "$repo\tests\FormatChecks\Fixtures\*.mp4" -Destination "$project\Assets\StreamingAssets" -Force
             Copy-Item -LiteralPath "$repo\tests\FormatChecks\Fixtures\red-blue.mp4" -Destination "$project\Assets\ReferenceVideo.mp4" -Force
@@ -78,11 +82,12 @@ foreach ($version in $Versions) {
         if (-not (Test-Path -LiteralPath $player)) { throw "Verification player missing: $player" }
         $report = Join-Path $runRoot ('results-' + [Guid]::NewGuid().ToString('N') + '.json')
         Write-Host "[$version] Running in-memory bundle tests..."
-        $playerCode = Invoke-TimedProcess $player @('-batchmode', '-force-d3d11', '-logFile', "$runRoot\player.log", '--results', $report) $PlayerTimeoutSeconds
+        $playerCode = Invoke-TimedProcess $player @('-batchmode', "-force-$GraphicsApi", '-logFile', "$runRoot\player.log", '--results', $report) $PlayerTimeoutSeconds
         if (-not (Test-Path -LiteralPath $report)) { throw "Player exited $playerCode without a report; see $runRoot\player.log" }
         $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
         $row.report = $report
-        $row.passed = ($playerCode -eq 0 -and $result.passed -and $result.unityVersion -eq $version -and $result.cases.Count -gt 0)
+        $expectedApi = if ($GraphicsApi -eq 'd3d11') { 'Direct3D11' } else { 'Direct3D12' }
+        $row.passed = ($playerCode -eq 0 -and $result.passed -and $result.unityVersion -eq $version -and $result.graphicsApi -eq $expectedApi -and $result.cases.Count -gt 0)
         if (-not $row.passed) { $row.error = "Verification failed; exit code $playerCode" }
         Write-Host "[$version] Passed: $($row.passed) ($($result.cases.Count) cases)"
     } catch {
@@ -91,6 +96,7 @@ foreach ($version in $Versions) {
     }
     $matrix += [pscustomobject]$row
     [IO.File]::WriteAllText((Join-Path $artifactRoot 'matrix.json'), (ConvertTo-Json -InputObject $matrix -Depth 8))
+    [IO.File]::WriteAllText((Join-Path $artifactRoot "matrix-$GraphicsApi.json"), (ConvertTo-Json -InputObject $matrix -Depth 8))
 }
 $matrix | Format-Table version, passed, error -AutoSize
 if (@($matrix | Where-Object { -not $_.passed }).Count -gt 0) { exit 1 }

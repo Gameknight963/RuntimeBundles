@@ -5,8 +5,10 @@
     <File Path="README.md" />
     <File Path="tools/create-video-fixtures.ps1" />
     <File Path="tools/verify.ps1" />
+    <File Path="tools/verify-mod.ps1" />
   </Folder>
   <Project Path="src/RuntimeBundles/RuntimeBundles.csproj" />
   <Project Path="tests/FormatChecks/FormatChecks.csproj" />
   <Project Path="tests/UnityHarness/UnityHarness.csproj" />
+  <Project Path="tests/ModHarness/ModHarness.csproj" />
 </Solution>

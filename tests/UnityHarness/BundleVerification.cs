@@ -28,6 +28,7 @@ public sealed class BundleVerification : MonoBehaviour
 
     private IEnumerator Start()
     {
+        if (Environment.GetCommandLineArgs().Contains("--mod-test")) yield break;
         string resultPath = Argument("--results");
         if (string.IsNullOrEmpty(resultPath)) { Debug.LogError("Missing --results argument"); Application.Quit(2); yield break; }
         RunResult result = new()
@@ -95,12 +96,30 @@ public sealed class BundleVerification : MonoBehaviour
         CaseResult concurrentShaders = new() { name = "shader-concurrent-lifetime" };
         result.cases.Add(concurrentShaders);
         ShaderVerification.RunConcurrent(concurrentShaders);
+        for (int part = 0; part < 3; part++)
+        {
+            CaseResult bindingPart = new() { name = "shader-binding-part-" + part };
+            result.cases.Add(bindingPart);
+            ShaderVerification.RunBindingParts(bindingPart, part);
+        }
+        CaseResult bindings = new() { name = "shader-properties-textures-matrices-multipass" };
+        result.cases.Add(bindings);
+        ShaderVerification.RunBindings(bindings);
+        CaseResult variants = new() { name = "shader-keywords-blending-depth-color-mask-queue" };
+        result.cases.Add(variants);
+        ShaderVerification.RunVariantsAndState(variants);
+        CaseResult mesh = new() { name = "shader-mesh-channels-built-in-transform" };
+        result.cases.Add(mesh);
+        ShaderVerification.RunMesh(mesh);
         foreach (string fixture in new[] { "red-blue.mp4", "silent.mp4", "mono.mp4" })
         {
             CaseResult videoCheck = new() { name = "video-" + fixture + "-playback-seek-audio-lifetime" };
             result.cases.Add(videoCheck);
             yield return VideoVerification.Run(videoCheck, fixture);
         }
+        CaseResult asynchronous = new() { name = "async-assets-errors-cancellation-lifetime" };
+        result.cases.Add(asynchronous);
+        yield return AsyncVerification.Run(asynchronous);
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

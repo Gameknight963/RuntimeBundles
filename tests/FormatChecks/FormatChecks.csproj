@@ -5,10 +5,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <UnityVersion Condition="'$(UnityVersion)' == ''">2021.3.35f1</UnityVersion>
   </PropertyGroup>
   <ItemGroup>
     <None Update="Fixtures/*.mp4" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/RuntimeBundles/RuntimeBundles.csproj" />
     <PackageReference Include="AssetsTools.NET" Version="3.0.5" />
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>C:/Program Files/Unity/Hub/Editor/$(UnityVersion)/Editor/Data/Managed/UnityEngine/UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
   </ItemGroup>
 </Project>

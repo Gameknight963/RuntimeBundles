@@ -1,0 +1,11 @@
+<Project>
+  <Target Name="ILRepacker" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <BundleMergeInput Include="$(IntermediateOutputPath)$(TargetFileName)" />
+      <BundleMergeInput Include="$(NuGetPackageRoot)assetstools.net/3.0.5/lib/netstandard2.0/AssetsTools.NET.dll" />
+      <BundleMergeSearch Include="@(ReferencePath->'%(RootDir)%(Directory)')" />
+    </ItemGroup>
+    <ILRepack InputAssemblies="@(BundleMergeInput)" OutputFile="$(TargetPath)"
+              LibraryPath="@(BundleMergeSearch)" Internalize="true" DebugInfo="true" />
+  </Target>
+</Project>

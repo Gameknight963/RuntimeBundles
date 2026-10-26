@@ -8,7 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Schemas/*.bin" />
-    <PackageReference Include="AssetsTools.NET" Version="[3.0.5]" />
+    <EmbeddedResource Include="Licenses/*.txt" />
+    <PackageReference Include="AssetsTools.NET" Version="[3.0.5]" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="[2.0.48]" PrivateAssets="all" />
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.VideoModule"><HintPath>$(UnityManaged)/UnityEngine/UnityEngine.VideoModule.dll</HintPath><Private>false</Private></Reference>

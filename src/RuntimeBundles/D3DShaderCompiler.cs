@@ -40,7 +40,6 @@ namespace RuntimeBundles
                 if (result < 0) throw new ShaderCompilationException(entryPoint, target,
                     diagnostics == IntPtr.Zero ? "HRESULT 0x" + result.ToString("X8") : Encoding.UTF8.GetString(ReadBlob(diagnostics)).TrimEnd('\0'));
                 byte[] bytecode = ReadBlob(code);
-                ValidateBindings(bytecode, vertex);
                 return bytecode;
             }
             finally { Release(code); Release(diagnostics); }
@@ -63,30 +62,5 @@ namespace RuntimeBundles
             release(blob);
         }
 
-        private static void ValidateBindings(byte[] bytecode, bool vertex)
-        {
-            int chunks = checked((int)BitConverter.ToUInt32(bytecode, 28));
-            bool vertexInput = false;
-            for (int i = 0; i < chunks; i++)
-            {
-                int start = checked((int)BitConverter.ToUInt32(bytecode, 32 + i * 4));
-                string kind = Encoding.ASCII.GetString(bytecode, start, 4);
-                int data = start + 8;
-                if (kind == "RDEF" && (BitConverter.ToUInt32(bytecode, data) != 0 || BitConverter.ToUInt32(bytecode, data + 8) != 0))
-                    throw new NotSupportedException("This Shader profile does not yet support constant buffers, textures, or other bound resources.");
-                if (!vertex || kind != "ISGN") continue;
-                int count = checked((int)BitConverter.ToUInt32(bytecode, data));
-                if (count != 1) throw new NotSupportedException("The vertex entry must accept only POSITION0.");
-                int parameter = data + 8;
-                int nameOffset = checked((int)BitConverter.ToUInt32(bytecode, parameter));
-                int nameStart = data + nameOffset;
-                int nameEnd = Array.IndexOf(bytecode, (byte)0, nameStart);
-                string semantic = Encoding.ASCII.GetString(bytecode, nameStart, nameEnd - nameStart);
-                vertexInput = semantic.Equals("POSITION", StringComparison.OrdinalIgnoreCase) &&
-                    BitConverter.ToUInt32(bytecode, parameter + 4) == 0 && BitConverter.ToUInt32(bytecode, parameter + 8) == 0 &&
-                    BitConverter.ToUInt32(bytecode, parameter + 12) == 3 && BitConverter.ToUInt32(bytecode, parameter + 16) == 0;
-            }
-            if (vertex && !vertexInput) throw new NotSupportedException("The vertex entry must accept a floating-point POSITION0 input in register 0.");
-        }
     }
 }

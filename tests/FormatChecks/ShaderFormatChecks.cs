@@ -13,6 +13,8 @@ float4 Frag() : SV_Target { return float4(0.2, 0.7, 0.4, 1.0); }
 
     internal static void Run(string directory, Action<bool, string> require)
     {
+        require(!typeof(ShaderBundleBuilder).Assembly.GetReferencedAssemblies().Any(assembly => assembly.Name == "AssetsTools.NET"), "Writer dependency is private");
+        require(typeof(ShaderBundleBuilder).Assembly.GetType("AssetsTools.NET.AssetsFile")?.IsNotPublic == true, "Merged writer types are internal");
         foreach (string version in new[] { "2021.3.35f1", "2022.3.62f3", "6000.3.4f1" })
         {
             byte[] bytes = ShaderBundleBuilder.Build(version, "format-shader", Source);
@@ -27,10 +29,18 @@ float4 Frag() : SV_Target { return float4(0.2, 0.7, 0.4, 1.0); }
         Reject<NotSupportedException>(() => ShaderBundleBuilder.Build("2019.4.0f1", "unsupported", Source), require);
         Reject<ArgumentException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "empty", ""), require);
         string uniform = "float4 Tint; " + Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", "return Tint;");
-        Reject<NotSupportedException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "uniform", uniform), require);
+        require(ShaderBundleBuilder.Build("2022.3.62f3", "uniform", uniform).Length > 0, "Uniform bindings");
         string normal = Source.Replace("position : POSITION)", "position : POSITION, float3 normal : NORMAL)")
             .Replace("position.xy * 2.0", "(position.xy + normal.xy) * 2.0");
-        Reject<NotSupportedException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "normal", normal), require);
+        require(ShaderBundleBuilder.Build("2022.3.62f3", "normal", normal).Length > 0, "Normal input");
+        Reject<ArgumentException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "no-passes", new ShaderDefinition()), require);
+        Reject<ArgumentException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "invalid-keyword", new ShaderDefinition { Keywords = new[] { "bad keyword" }, Passes = new[] { new ShaderPass { Source = Source } } }), require);
+        Reject<ArgumentException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "duplicate-keyword", new ShaderDefinition { Keywords = new[] { "RED", "RED" }, Passes = new[] { new ShaderPass { Source = Source } } }), require);
+        Reject<ArgumentException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "invalid-state", new ShaderDefinition { Passes = new[] { new ShaderPass { Source = Source, Cull = (UnityEngine.Rendering.CullMode)99 } } }), require);
+        string buffer = "StructuredBuffer<float4> Values; " + Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", "return Values[0];");
+        Reject<NotSupportedException>(() => ShaderBundleBuilder.Build("2022.3.62f3", "buffer", buffer), require);
+        string vertexId = Source.Replace("float4 position : POSITION", "float4 position : POSITION, uint id : SV_VertexID").Replace("position.xy * 2.0", "(position.xy + id * 0.001) * 2.0");
+        require(ShaderBundleBuilder.Build("2022.3.62f3", "vertex-id", vertexId).Length > 0, "System vertex inputs");
         byte[] custom = ShaderBundleBuilder.Build("2022.3.62f3", "custom-entry", Source.Replace("Vert(", "MyVertex("), "MyVertex");
         require(custom.Length > 0, "Custom vertex entry point");
     }
@@ -51,10 +61,10 @@ float4 Frag() : SV_Target { return float4(0.2, 0.7, 0.4, 1.0); }
             byte[] compressed = shader["compressedBlob"]["Array"].AsByteArray;
             int length = (int)shader["decompressedLengths"]["Array"][0]["Array"][0].AsUInt;
             byte[] programs = LZ4Codec.Decode32(compressed, 0, compressed.Length, length);
-            require(BitConverter.ToInt32(programs, 0) == 3, "Parameter and stage program table");
+            require(BitConverter.ToInt32(programs, 0) == 4, "Parameter and stage program table");
             for (int stage = 1; stage <= 2; stage++)
             {
-                int offset = BitConverter.ToInt32(programs, 4 + stage * 12);
+                int offset = BitConverter.ToInt32(programs, 4 + (stage * 2 - 1) * 12);
                 require(BitConverter.ToInt32(programs, offset) == 202012090, "GPU program format version");
                 require(BitConverter.ToInt32(programs, offset + 4) == (stage == 1 ? 15 : 17), "GPU program stage type");
                 require(Encoding.ASCII.GetString(programs, offset + 70, 4) == "DXBC", "Compiled DirectX bytecode");

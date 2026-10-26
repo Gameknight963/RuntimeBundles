@@ -42,7 +42,7 @@ public static class HarnessBuild
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
         PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, ManagedStrippingLevel.Disabled);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,
-            new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 });
+            new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11, UnityEngine.Rendering.GraphicsDeviceType.Direct3D12 });
         BuildShaderReference(output);
         BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
@@ -64,7 +64,12 @@ public static class HarnessBuild
             assetBundleName = "shader.bundle",
             assetNames = new[] { "Assets/ReferenceShader.shader" }
         };
-        if (BuildPipeline.BuildAssetBundles(directory, new[] { definition },
+        AssetBundleBuild bindings = new()
+        {
+            assetBundleName = "bindings.bundle",
+            assetNames = new[] { "Assets/BindingsReference.shader" }
+        };
+        if (BuildPipeline.BuildAssetBundles(directory, new[] { definition, bindings },
             BuildAssetBundleOptions.UncompressedAssetBundle, BuildTarget.StandaloneWindows64) == null)
             throw new InvalidOperationException("Reference shader bundle build failed.");
     }
