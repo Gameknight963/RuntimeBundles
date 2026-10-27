@@ -15,6 +15,7 @@ public sealed class BundleVerification : MonoBehaviour
         public bool passed;
         public string error;
         public int bundleBytes;
+        public string observation;
     }
     [Serializable] public sealed class RunResult
     {
@@ -127,6 +128,15 @@ public sealed class BundleVerification : MonoBehaviour
         CaseResult videoReference = new() { name = "video-editor-reference-playback-seek-audio" };
         result.cases.Add(videoReference);
         yield return VideoVerification.Run(videoReference, "red-blue.mp4", true);
+        foreach (string fixture in new[] { "red-blue.mp4", "silent.mp4", "mono.mp4" })
+        {
+            CaseResult detachedVideo = new() { name = "video-unload-false-" + fixture };
+            result.cases.Add(detachedVideo);
+            yield return VideoVerification.Run(detachedVideo, fixture, false, true);
+        }
+        CaseResult detachedReference = new() { name = "video-unload-false-editor-reference" };
+        result.cases.Add(detachedReference);
+        yield return VideoVerification.Run(detachedReference, "red-blue.mp4", true, true);
         result.cases.Add(asynchronous);
         yield return AsyncVerification.Run(asynchronous);
         foreach (bool reference in new[] { true, false })

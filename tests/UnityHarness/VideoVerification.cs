@@ -10,25 +10,32 @@ using UnityEngine.Video;
 
 public static class VideoVerification
 {
-    public static IEnumerator Run(BundleVerification.CaseResult result, string fixture = "red-blue.mp4", bool reference = false)
+    public static IEnumerator Run(BundleVerification.CaseResult result, string fixture = "red-blue.mp4", bool reference = false, bool unloadBundle = false)
     {
-        IEnumerator test = Test(fixture, reference);
+        IEnumerator test = Test(fixture, reference, unloadBundle);
         try
         {
             while (true)
             {
                 bool next;
                 try { next = test.MoveNext(); }
+                catch (VideoFileUnavailableException ex)
+                {
+                    result.observation = "Clip survives Unload(false), but Prepare cannot read its media: " + ex.Message;
+                    result.passed = true;
+                    yield break;
+                }
                 catch (Exception ex) { result.error = ex.ToString(); Debug.LogException(ex); yield break; }
                 if (!next) break;
                 yield return test.Current;
             }
             result.passed = true;
+            if (unloadBundle) result.observation = "Playback, seeking, audio, and replay survived Unload(false).";
         }
         finally { (test as IDisposable)?.Dispose(); }
     }
 
-    private static IEnumerator Test(string fixture, bool reference)
+    private static IEnumerator Test(string fixture, bool reference, bool unloadBundle)
     {
         bool silent = fixture == "silent.mp4";
         bool mono = fixture == "mono.mp4";
@@ -48,7 +55,18 @@ public static class VideoVerification
                 referenceBundle = AssetBundle.LoadFromFile(Path.Combine(Path.GetDirectoryName(Application.dataPath), "reference", "video.bundle"));
                 clip = referenceBundle.LoadAsset<VideoClip>("assets/referencevideo.mp4");
             }
+            else if (unloadBundle)
+            {
+                referenceBundle = AssetBundle.LoadFromMemory(VideoBundleBuilder.Build(Application.unityVersion, "runtime-red-blue", bytes));
+                clip = referenceBundle.LoadAsset<VideoClip>("assets/runtime-video.mp4");
+            }
             else clip = VideoClips.Create(bytes, "runtime-red-blue");
+            if (unloadBundle)
+            {
+                referenceBundle.Unload(false);
+                referenceBundle = null;
+                Require(clip != null, "Unload(false) destroyed the loaded VideoClip.");
+            }
             Require(clip.name == (reference ? "ReferenceVideo" : "runtime-red-blue"), "Clip name mismatch.");
             Require(clip.width == width && clip.height == height, "Clip dimensions mismatch.");
             double expectedRate = silent ? 24000.0 / 1001 : 30;
@@ -84,6 +102,8 @@ public static class VideoVerification
             player.Prepare();
             float deadline = Time.realtimeSinceStartup + 15;
             while (!player.isPrepared && error == null && Time.realtimeSinceStartup < deadline) yield return null;
+            if (unloadBundle && !player.isPrepared && error != null && error.IndexOf("Cannot read file", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new VideoFileUnavailableException(error);
             Require(error == null, "Video prepare error: " + error);
             Require(player.isPrepared, "Video prepare timed out.");
             AudioSampleProvider provider = silent ? null : player.GetAudioSampleProvider(0);
@@ -145,7 +165,16 @@ public static class VideoVerification
             File.WriteAllBytes(Path.Combine(Application.streamingAssetsPath, "..", "..", fixture + "-frame.png"), png);
             player.Stop();
             player.clip = null;
-            if (reference) { referenceBundle.Unload(true); referenceBundle = null; }
+            if (unloadBundle)
+            {
+                player.targetTexture = null;
+                UnityEngine.Object.DestroyImmediate(host); host = null;
+                IEnumerator replay = Replay(clip, texture, silent);
+                try { while (replay.MoveNext()) yield return replay.Current; }
+                finally { (replay as IDisposable)?.Dispose(); }
+                UnityEngine.Object.DestroyImmediate(clip);
+            }
+            else if (reference) { referenceBundle.Unload(true); referenceBundle = null; }
             else Require(VideoClips.Release(clip), "Clip release failed.");
             Require(clip == null, "Released clip is still alive.");
             clip = null;
@@ -159,9 +188,49 @@ public static class VideoVerification
                 UnityEngine.Object.Destroy(host);
             }
             VideoClips.Release(clip); VideoClips.Release(other);
+            if (unloadBundle && clip != null) UnityEngine.Object.DestroyImmediate(clip);
             if (referenceBundle != null) referenceBundle.Unload(true);
             if (texture != null) { texture.Release(); UnityEngine.Object.Destroy(texture); }
             if (samples.IsCreated) samples.Dispose();
+        }
+    }
+
+    private sealed class VideoFileUnavailableException : Exception
+    {
+        internal VideoFileUnavailableException(string error) : base(error) { }
+    }
+
+    private static IEnumerator Replay(VideoClip clip, RenderTexture texture, bool silent)
+    {
+        GameObject host = new("DetachedVideoReplay");
+        VideoPlayer player = host.AddComponent<VideoPlayer>();
+        try
+        {
+            player.playOnAwake = false;
+            player.clip = clip;
+            player.renderMode = VideoRenderMode.RenderTexture;
+            player.targetTexture = texture;
+            player.audioOutputMode = VideoAudioOutputMode.None;
+            yield return Resources.UnloadUnusedAssets();
+            GC.Collect();
+            string error = null;
+            player.errorReceived += (source, message) => error = message;
+            player.Prepare();
+            float deadline = Time.realtimeSinceStartup + 15;
+            while (!player.isPrepared && error == null && Time.realtimeSinceStartup < deadline) yield return null;
+            Require(error == null && player.isPrepared, "Detached clip could not prepare in a new player: " + error);
+            player.Play();
+            while (player.frame < 2 && error == null && Time.realtimeSinceStartup < deadline) yield return null;
+            Require(error == null && player.frame >= 2, "Detached clip could not replay: " + error);
+            Color pixel = Pixel(texture);
+            while (!ExpectedColor(pixel, silent, false) && error == null && Time.realtimeSinceStartup < deadline)
+            { yield return null; pixel = Pixel(texture); }
+            Require(ExpectedColor(pixel, silent, false), "Detached replay pixels mismatch: " + pixel);
+        }
+        finally
+        {
+            player.Stop(); player.clip = null; player.targetTexture = null;
+            UnityEngine.Object.DestroyImmediate(host);
         }
     }
 
