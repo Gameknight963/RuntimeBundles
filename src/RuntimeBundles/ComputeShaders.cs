@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -8,8 +7,6 @@ namespace RuntimeBundles
 {
     public static class ComputeShaders
     {
-        private static readonly Dictionary<ComputeShader, AssetBundle> bundles = new();
-
         public static ComputeShader Create(string hlsl, string name = "runtime-compute", string kernel = "CSMain")
         {
             return Create(new ComputeShaderDefinition { Source = hlsl, Kernels = new[] { kernel } }, name);
@@ -25,7 +22,7 @@ namespace RuntimeBundles
             {
                 ComputeShader shader = bundle.LoadAsset<ComputeShader>(ComputeShaderBundleBuilder.Address);
                 if (shader == null) throw new InvalidOperationException("Unity could not deserialize the generated ComputeShader.");
-                Retain(shader, bundle);
+                bundle.Unload(false);
                 return shader;
             }
             catch { bundle.Unload(true); throw; }
@@ -42,18 +39,17 @@ namespace RuntimeBundles
             if (definition == null) throw new ArgumentNullException(nameof(definition));
             string version = Application.unityVersion;
             ComputeShaderDefinition snapshot = definition.Snapshot();
-            return new AssetCreationRequest<ComputeShader>(() => ComputeShaderBundleBuilder.Build(version, name, snapshot), ComputeShaderBundleBuilder.Address, Retain, cancellation);
+            return new AssetCreationRequest<ComputeShader>(() => ComputeShaderBundleBuilder.Build(version, name, snapshot), ComputeShaderBundleBuilder.Address, UnloadBundle, cancellation);
         }
 
         public static bool Release(ComputeShader shader)
         {
-            if (ReferenceEquals(shader, null) || !bundles.TryGetValue(shader, out AssetBundle bundle)) return false;
-            bundles.Remove(shader);
-            bundle.Unload(true);
+            if (shader == null) return false;
+            UnityEngine.Object.DestroyImmediate(shader);
             return true;
         }
 
-        private static void Retain(ComputeShader shader, AssetBundle bundle) { bundles.Add(shader, bundle); }
+        private static void UnloadBundle(ComputeShader shader, AssetBundle bundle) { bundle.Unload(false); }
 
         private static void RequireSupport()
         {

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -8,9 +7,7 @@ namespace RuntimeBundles
 {
     public static class Shaders
     {
-        private static readonly Dictionary<Shader, AssetBundle> bundles = new();
-
-        /// <summary>Create a single-pass unlit Shader on Unity's main thread. Release it when finished.</summary>
+        /// <summary>Create a single-pass unlit Shader on Unity's main thread.</summary>
         public static Shader Create(string hlsl, string name = "runtime-shader", string vertexEntry = "Vert", string fragmentEntry = "Frag")
         {
             return Create(new ShaderDefinition
@@ -30,7 +27,7 @@ namespace RuntimeBundles
             {
                 Shader shader = bundle.LoadAsset<Shader>(ShaderBundleBuilder.Address);
                 if (shader == null || !shader.isSupported) throw new InvalidOperationException("Unity could not create a supported Shader from the generated asset.");
-                bundles.Add(shader, bundle);
+                bundle.Unload(false);
                 return shader;
             }
             catch { bundle.Unload(true); throw; }
@@ -44,7 +41,7 @@ namespace RuntimeBundles
             if (definition == null) throw new ArgumentNullException(nameof(definition));
             ShaderDefinition snapshot = definition.Snapshot();
             return new AssetCreationRequest<Shader>(() => ShaderBundleBuilder.Build(version, name, snapshot),
-                ShaderBundleBuilder.Address, Retain, cancellation);
+                ShaderBundleBuilder.Address, UnloadBundle, cancellation);
         }
 
         public static AssetCreationRequest<Shader> CreateAsync(string hlsl, string name = "runtime-shader", string vertexEntry = "Vert", string fragmentEntry = "Frag", CancellationToken cancellation = default)
@@ -55,14 +52,13 @@ namespace RuntimeBundles
             }, name, cancellation);
         }
 
-        private static void Retain(Shader shader, AssetBundle bundle) { bundles.Add(shader, bundle); }
+        private static void UnloadBundle(Shader shader, AssetBundle bundle) { bundle.Unload(false); }
 
-        /// <summary>Unload the Shader. Destroy materials using it before calling this.</summary>
+        /// <summary>Destroy the supplied Shader immediately. Destroy materials using it first.</summary>
         public static bool Release(Shader shader)
         {
-            if (ReferenceEquals(shader, null) || !bundles.TryGetValue(shader, out AssetBundle bundle)) return false;
-            bundles.Remove(shader);
-            bundle.Unload(true);
+            if (shader == null) return false;
+            UnityEngine.Object.DestroyImmediate(shader);
             return true;
         }
     }

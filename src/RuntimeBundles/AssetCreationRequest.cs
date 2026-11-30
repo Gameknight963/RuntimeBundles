@@ -16,7 +16,7 @@ namespace RuntimeBundles
     {
         private Task<byte[]> build;
         private readonly string address;
-        private readonly Action<T, AssetBundle> retain;
+        private readonly Action<T, AssetBundle> onLoaded;
         private readonly CancellationToken cancellation;
         private AssetBundleCreateRequest loading;
         private AssetBundleRequest asset;
@@ -31,10 +31,10 @@ namespace RuntimeBundles
         public bool IsDone { get { Poll(); return done; } }
         public bool IsCanceled { get; private set; }
 
-        internal AssetCreationRequest(Func<byte[]> builder, string address, Action<T, AssetBundle> retain, CancellationToken cancellation)
+        internal AssetCreationRequest(Func<byte[]> builder, string address, Action<T, AssetBundle> onLoaded, CancellationToken cancellation)
         {
             this.address = address;
-            this.retain = retain;
+            this.onLoaded = onLoaded;
             this.cancellation = cancellation;
             ownerThread = Thread.CurrentThread.ManagedThreadId;
             build = Task.Run(builder, cancellation);
@@ -117,7 +117,7 @@ namespace RuntimeBundles
 #endif
             if (Result == null) throw new InvalidOperationException("Unity could not deserialize the generated asset.");
             if (Result is Shader shader && !shader.isSupported) throw new InvalidOperationException("Unity could not create a supported Shader.");
-            retain(Result, bundle);
+            onLoaded(Result, bundle);
             bundle = null;
             loading = null;
             asset = null;

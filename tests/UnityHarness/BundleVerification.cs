@@ -160,6 +160,12 @@ public sealed class BundleVerification : MonoBehaviour
             result.cases.Add(shaderLifetime);
             yield return ShaderLifetimeVerification.Run(shaderLifetime, reference);
         }
+        foreach (bool asyncCreation in new[] { false, true })
+        {
+            CaseResult shaderApiLifetime = new() { name = asyncCreation ? "shader-api-async-lifetime" : "shader-api-sync-lifetime" };
+            result.cases.Add(shaderApiLifetime);
+            yield return ShaderLifetimeVerification.Run(shaderApiLifetime, false, true, asyncCreation);
+        }
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

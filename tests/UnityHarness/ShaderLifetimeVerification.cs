@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using RuntimeBundles;
 using UnityEngine;
@@ -20,11 +21,13 @@ public static class ShaderLifetimeVerification
         internal int shaderId;
         internal int computeId;
         internal RenderTexture previous;
+        internal AssetCreationRequest<Shader> shaderRequest;
+        internal AssetCreationRequest<ComputeShader> computeRequest;
     }
 
-    public static IEnumerator Run(BundleVerification.CaseResult result, bool reference)
+    public static IEnumerator Run(BundleVerification.CaseResult result, bool reference, bool useApi = false, bool asynchronous = false)
     {
-        IEnumerator test = Test(result, reference);
+        IEnumerator test = Test(result, reference, useApi, asynchronous);
         try
         {
             while (true)
@@ -40,12 +43,38 @@ public static class ShaderLifetimeVerification
         finally { (test as IDisposable)?.Dispose(); }
     }
 
-    private static IEnumerator Test(BundleVerification.CaseResult result, bool reference)
+    private static IEnumerator Test(BundleVerification.CaseResult result, bool reference, bool useApi, bool asynchronous)
     {
         active = new State { previous = RenderTexture.active };
         try
         {
-            LoadDetached(reference);
+            if (useApi)
+            {
+                int baseline = AssetBundle.GetAllLoadedAssetBundles().Count();
+                if (asynchronous)
+                {
+                    active.shaderRequest = Shaders.CreateAsync(CreateShaderDefinition(), "detached-api-shader");
+                    active.computeRequest = ComputeShaders.CreateAsync(CreateComputeDefinition(), "detached-api-compute");
+                    yield return active.shaderRequest;
+                    yield return active.computeRequest;
+                    if (active.shaderRequest.Error != null) throw active.shaderRequest.Error;
+                    if (active.computeRequest.Error != null) throw active.computeRequest.Error;
+                    active.shader = active.shaderRequest.Result;
+                    active.compute = active.computeRequest.Result;
+                    active.shaderRequest = null;
+                    active.computeRequest = null;
+                }
+                else
+                {
+                    active.shader = Shaders.Create(CreateShaderDefinition(), "detached-api-shader");
+                    active.compute = ComputeShaders.Create(CreateComputeDefinition(), "detached-api-compute");
+                }
+                Require(AssetBundle.GetAllLoadedAssetBundles().Count() == baseline, "Shader creation retained its AssetBundle.");
+                active.shaderId = active.shader.GetInstanceID();
+                active.computeId = active.compute.GetInstanceID();
+                PrepareRendering();
+            }
+            else LoadDetached(reference);
             CheckRendering(reference);
             CheckCompute();
             active.shader = null;
@@ -71,6 +100,7 @@ public static class ShaderLifetimeVerification
             GC.Collect();
             bool shaderRemains = Contains<Shader>(active.shaderId);
             bool computeRemains = Contains<ComputeShader>(active.computeId);
+            if (useApi) Require(!shaderRemains && !computeRemains, "Shader creation kept unused assets alive after bundle unloading.");
             result.observation = "Rendering, fresh materials, compute kernels and keyword variants work after Unload(false), including rooted unused-asset cleanup. " +
                 "After dropping references and unused-asset cleanup: Shader " + (shaderRemains ? "remains loaded" : "unloaded") +
                 "; ComputeShader " + (computeRemains ? "remains loaded" : "unloaded") + ".";
@@ -98,19 +128,7 @@ public static class ShaderLifetimeVerification
             }
             else
             {
-                string source = ShaderVerification.Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", @"
-#ifdef RED
-return float4(0.8, 0.1, 0.2, 1.0);
-#else
-return float4(0.2, 0.7, 0.4, 1.0);
-#endif
-");
-                ShaderDefinition definition = new()
-                {
-                    Keywords = new[] { "RED" },
-                    Passes = new[] { new ShaderPass { Source = source }, new ShaderPass { Source = source, Name = "second" } }
-                };
-                bundle = AssetBundle.LoadFromMemory(ShaderBundleBuilder.Build(Application.unityVersion, "detached-shader", definition));
+                bundle = AssetBundle.LoadFromMemory(ShaderBundleBuilder.Build(Application.unityVersion, "detached-shader", CreateShaderDefinition()));
                 Require(bundle != null, "Generated Shader bundle could not load.");
                 active.shader = bundle.LoadAsset<Shader>("assets/runtime.shader");
             }
@@ -119,10 +137,7 @@ return float4(0.2, 0.7, 0.4, 1.0);
             bundle.Unload(false); bundle = null;
             Require(active.shader != null && active.shader.isSupported, "Shader did not survive Unload(false).");
             // First GPU use and material creation happen only after Unload(false).
-            active.material = new Material(active.shader);
-            active.target = new RenderTexture(32, 32, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            active.target.Create();
-            active.image = new Texture2D(32, 32, TextureFormat.RGB24, false, true);
+            PrepareRendering();
 
             if (reference)
             {
@@ -132,13 +147,7 @@ return float4(0.2, 0.7, 0.4, 1.0);
             }
             else
             {
-                ComputeShaderDefinition definition = new()
-                {
-                    Source = ComputeVerification.Source,
-                    Kernels = new[] { "Fill", "Scale", "CopyTexture", "CopyRaw", "Constants" },
-                    Keywords = new[] { "TRIPLE", "DOUBLE" }
-                };
-                bundle = AssetBundle.LoadFromMemory(ComputeShaderBundleBuilder.Build(Application.unityVersion, "detached-compute", definition));
+                bundle = AssetBundle.LoadFromMemory(ComputeShaderBundleBuilder.Build(Application.unityVersion, "detached-compute", CreateComputeDefinition()));
                 Require(bundle != null, "Generated ComputeShader bundle could not load.");
                 active.compute = bundle.LoadAsset<ComputeShader>("assets/runtime.compute");
             }
@@ -148,6 +157,40 @@ return float4(0.2, 0.7, 0.4, 1.0);
             Require(active.compute != null, "ComputeShader did not survive Unload(false).");
         }
         finally { if (bundle != null) bundle.Unload(true); }
+    }
+
+    private static ShaderDefinition CreateShaderDefinition()
+    {
+        string source = ShaderVerification.Source.Replace("return float4(0.2, 0.7, 0.4, 1.0);", @"
+#ifdef RED
+return float4(0.8, 0.1, 0.2, 1.0);
+#else
+return float4(0.2, 0.7, 0.4, 1.0);
+#endif
+");
+        return new ShaderDefinition
+        {
+            Keywords = new[] { "RED" },
+            Passes = new[] { new ShaderPass { Source = source }, new ShaderPass { Source = source, Name = "second" } }
+        };
+    }
+
+    private static ComputeShaderDefinition CreateComputeDefinition()
+    {
+        return new ComputeShaderDefinition
+        {
+            Source = ComputeVerification.Source,
+            Kernels = new[] { "Fill", "Scale", "CopyTexture", "CopyRaw", "Constants" },
+            Keywords = new[] { "TRIPLE", "DOUBLE" }
+        };
+    }
+
+    private static void PrepareRendering()
+    {
+        active.material = new Material(active.shader);
+        active.target = new RenderTexture(32, 32, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+        active.target.Create();
+        active.image = new Texture2D(32, 32, TextureFormat.RGB24, false, true);
     }
 
     private static void CheckRendering(bool reference)
@@ -191,6 +234,10 @@ return float4(0.2, 0.7, 0.4, 1.0);
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void DropReferences()
     {
+        if (active.shaderRequest != null) { active.shaderRequest.Cancel(); Shaders.Release(active.shaderRequest.Result); }
+        if (active.computeRequest != null) { active.computeRequest.Cancel(); ComputeShaders.Release(active.computeRequest.Result); }
+        active.shaderRequest = null;
+        active.computeRequest = null;
         active.shader = null;
         active.compute = null;
         if (active.material != null) UnityEngine.Object.DestroyImmediate(active.material);

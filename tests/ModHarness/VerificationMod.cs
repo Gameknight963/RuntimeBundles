@@ -63,6 +63,7 @@ float _Bias;
             throw new Exception("Unity objects are not using Il2CppInterop wrappers.");
 #endif
         byte[] media = File.ReadAllBytes(Path.Combine(Application.streamingAssetsPath, "silent.mp4"));
+        int baseline = CountBundles();
         AssetCreationRequest<Shader> shader = Shaders.CreateAsync(Source, "mod-shader");
         AssetCreationRequest<VideoClip> video = VideoClips.CreateAsync(media, "mod-video");
         AssetCreationRequest<ComputeShader> compute = ComputeShaders.CreateAsync(ComputeSource, "mod-compute");
@@ -78,6 +79,8 @@ float _Bias;
             if (shader.Error != null) throw shader.Error;
             if (video.Error != null) throw video.Error;
             if (compute.Error != null) throw compute.Error;
+            int loaded = CountBundles();
+            if (loaded != baseline + 1) throw new Exception("Async shader bundle count: expected " + (baseline + 1) + ", got " + loaded + ". Only the VideoClip bundle should remain.");
             CheckCompute(compute.Result);
             if (video.Result.width != 96 || video.Result.frameCount != 24) throw new Exception("Mod VideoClip metadata mismatch.");
             material = new Material(shader.Result);
@@ -97,8 +100,12 @@ float _Bias;
             try { while (cancellation.MoveNext()) yield return cancellation.Current; }
             finally { (cancellation as IDisposable)?.Dispose(); }
             CheckSynchronous(media);
+            Shader materialShader = material.shader;
             UnityEngine.Object.DestroyImmediate(material); material = null;
-            if (!Shaders.Release(shader.Result) || !VideoClips.Release(video.Result) || !ComputeShaders.Release(compute.Result)) throw new Exception("Mod asset release failed.");
+            if (!Shaders.Release(materialShader) || !VideoClips.Release(video.Result) || !ComputeShaders.Release(compute.Result)) throw new Exception("Mod asset release failed.");
+            if (shader.Result != null || compute.Result != null || Shaders.Release(materialShader) || ComputeShaders.Release(compute.Result))
+                throw new Exception("Released mod shaders are still alive or were released twice.");
+            if (CountBundles() != baseline) throw new Exception("Mod asset release leaked a bundle.");
         }
         finally
         {
@@ -178,6 +185,7 @@ float _Bias;
 
     private static void CheckSynchronous(byte[] media)
     {
+        int baseline = CountBundles();
         Shader shader = null;
         ComputeShader compute = null;
         VideoClip video = null;
@@ -186,10 +194,22 @@ float _Bias;
             shader = Shaders.Create(Source, "sync-mod-shader");
             compute = ComputeShaders.Create(ComputeSource, "sync-mod-compute");
             video = VideoClips.Create(media, "sync-mod-video");
+            if (CountBundles() != baseline + 1) throw new Exception("Synchronous shaders retained their bundles.");
             if (!shader.isSupported || video.width != 96) throw new Exception("Synchronous mod asset mismatch.");
             CheckCompute(compute);
         }
         finally { Shaders.Release(shader); ComputeShaders.Release(compute); VideoClips.Release(video); }
+    }
+
+    private static int CountBundles()
+    {
+#if IL2CPP_INTEROP
+        return AssetBundle.GetAllLoadedAssetBundles_Native().Length;
+#else
+        int count = 0;
+        foreach (AssetBundle bundle in AssetBundle.GetAllLoadedAssetBundles()) count++;
+        return count;
+#endif
     }
 
     private static void CheckCompute(ComputeShader shader)
