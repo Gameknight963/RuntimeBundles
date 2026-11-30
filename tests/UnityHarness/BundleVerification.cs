@@ -154,6 +154,12 @@ public sealed class BundleVerification : MonoBehaviour
         CaseResult extraBindings = new() { name = "shader-integers-arrays-volume-cube-texture-array" };
         result.cases.Add(extraBindings);
         ShaderVerification.RunMoreBindings(extraBindings);
+        foreach (bool reference in new[] { false, true })
+        {
+            CaseResult shaderLifetime = new() { name = reference ? "shader-unload-false-editor-reference" : "shader-unload-false-generated" };
+            result.cases.Add(shaderLifetime);
+            yield return ShaderLifetimeVerification.Run(shaderLifetime, reference);
+        }
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

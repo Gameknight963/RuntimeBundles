@@ -131,7 +131,7 @@ float4x4 _Transform;
             if (Math.Abs(values[i] - (i + bias) * multiplier) > 0.001f) throw new Exception("Fill output at " + i + ": " + values[i]);
     }
 
-    private static void CheckScale(ComputeShader shader)
+    internal static void CheckScale(ComputeShader shader)
     {
         int kernel = shader.FindKernel("Scale");
         shader.GetKernelThreadGroupSizes(kernel, out uint x, out uint y, out uint z);
@@ -149,7 +149,7 @@ float4x4 _Transform;
             if (Math.Abs(values[i] - i * 1.5f) > 0.001f) throw new Exception("Scale output at " + i + ": " + values[i]);
     }
 
-    private static void CheckRaw(ComputeShader shader)
+    internal static void CheckRaw(ComputeShader shader)
     {
         int kernel = shader.FindKernel("CopyRaw");
         using ComputeBuffer input = new(16, sizeof(uint), ComputeBufferType.Raw);
@@ -163,7 +163,7 @@ float4x4 _Transform;
             if (values[i] != i * 10 + 7) throw new Exception("Raw output at " + i + ": " + values[i]);
     }
 
-    private static void CheckConstants(ComputeShader shader)
+    internal static void CheckConstants(ComputeShader shader)
     {
         int kernel = shader.FindKernel("Constants");
         using ComputeBuffer output = new(1, sizeof(float));
@@ -177,7 +177,7 @@ float4x4 _Transform;
         if (Math.Abs(values[0] - 11.25f) > 0.001f) throw new Exception("Compute array, integer, or matrix constant mismatch: " + values[0]);
     }
 
-    private static void CheckTexture(ComputeShader shader)
+    internal static void CheckTexture(ComputeShader shader)
     {
         Texture2D input = new(8, 8, TextureFormat.RGBAFloat, false, true);
         Texture2D image = new(8, 8, TextureFormat.RGBAFloat, false, true);
