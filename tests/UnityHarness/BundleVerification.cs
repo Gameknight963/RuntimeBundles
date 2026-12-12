@@ -166,6 +166,13 @@ public sealed class BundleVerification : MonoBehaviour
             result.cases.Add(shaderApiLifetime);
             yield return ShaderLifetimeVerification.Run(shaderApiLifetime, false, true, asyncCreation);
         }
+        string[] shaderLabNames = { "shaderlab-file", "shaderlab-async-source", "shaderlab-async-file", "shaderlab-cg-unity-includes", "shaderlab-editor-reference" };
+        for (int mode = 0; mode < shaderLabNames.Length; mode++)
+        {
+            CaseResult shaderLab = new() { name = shaderLabNames[mode] };
+            result.cases.Add(shaderLab);
+            yield return ShaderLabVerification.Run(shaderLab, mode);
+        }
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

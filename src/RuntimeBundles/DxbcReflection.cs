@@ -99,12 +99,13 @@ namespace RuntimeBundles
             }
             foreach (Texture texture in Textures)
             {
-                if (samplers.TryGetValue("sampler" + texture.Name, out int sampler) || samplers.TryGetValue(texture.Name + "Sampler", out sampler))
+                if (samplers.TryGetValue("sampler" + texture.Name, out int sampler) || samplers.TryGetValue(texture.Name + "Sampler", out sampler) ||
+                    samplers.TryGetValue(texture.Name, out sampler))
                     texture.Sampler = sampler;
             }
             foreach (KeyValuePair<string, int> sampler in samplers)
                 if (!Textures.Exists(texture => texture.Sampler == sampler.Value))
-                    throw new NotSupportedException("Sampler " + sampler.Key + " must be named sampler<TextureName> or <TextureName>Sampler.");
+                    throw new NotSupportedException("Sampler " + sampler.Key + " must match its texture name or use sampler<TextureName> or <TextureName>Sampler.");
             for (int i = 0; i < Int(start); i++)
             {
                 int record = start + Int(start + 4) + i * 24;

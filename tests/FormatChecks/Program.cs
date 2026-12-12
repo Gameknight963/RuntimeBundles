@@ -161,6 +161,7 @@ foreach (int length in new[] { 0, 7, 50, movie.Length / 2 })
     catch (InvalidDataException) { checks++; }
 }
 ShaderFormatChecks.Run(artifactRoot, Require);
+ShaderLabFormatChecks.Run(Require);
 ComputeFormatChecks.Run(artifactRoot, Require);
 File.WriteAllText(Path.Combine(artifactRoot, "results.json"), JsonSerializer.Serialize(new
 {

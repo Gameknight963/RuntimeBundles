@@ -99,6 +99,9 @@ float _Bias;
             IEnumerator cancellation = CheckCancellation();
             try { while (cancellation.MoveNext()) yield return cancellation.Current; }
             finally { (cancellation as IDisposable)?.Dispose(); }
+            IEnumerator shaderLab = CheckShaderLab();
+            try { while (shaderLab.MoveNext()) yield return shaderLab.Current; }
+            finally { (shaderLab as IDisposable)?.Dispose(); }
             CheckSynchronous(media);
             Shader materialShader = material.shader;
             UnityEngine.Object.DestroyImmediate(material); material = null;
@@ -210,6 +213,56 @@ float _Bias;
         foreach (AssetBundle bundle in AssetBundle.GetAllLoadedAssetBundles()) count++;
         return count;
 #endif
+    }
+
+    private static IEnumerator CheckShaderLab()
+    {
+        int baseline = CountBundles();
+        AssetCreationRequest<Shader> request = Shaders.CreateFromFileAsync(Path.Combine(Application.streamingAssetsPath, "ShaderLabReference.shader"));
+        Shader cg = null;
+        Material material = null;
+        RenderTexture target = null;
+        Texture2D image = null;
+        RenderTexture previous = RenderTexture.active;
+        try
+        {
+            yield return request;
+            if (request.Error != null) throw request.Error;
+            if (request.Result.renderQueue != 3010) throw new Exception("Mod ShaderLab queue mismatch.");
+            material = new Material(request.Result);
+            if (material.passCount != 3 || material.FindPass("read-stencil") != 2) throw new Exception("Mod ShaderLab passes mismatch.");
+            material.EnableKeyword("BLUE"); material.EnableKeyword("EXTRA");
+            target = new RenderTexture(16, 16, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            target.Create();
+            image = new Texture2D(16, 16, TextureFormat.RGB24, false, true);
+            CheckShaderLabPixel(material, target, image, new Color(0.05f, 0.1f, 0.45f));
+            UnityEngine.Object.DestroyImmediate(material); material = null;
+            cg = Shaders.CreateFromFile(Path.Combine(Application.streamingAssetsPath, "ShaderLabCg.shader"), new ShaderLabOptions
+            {
+                IncludeDirectories = new[] { Path.Combine(Application.streamingAssetsPath, "CGIncludes") }
+            });
+            material = new Material(cg);
+            CheckShaderLabPixel(material, target, image, new Color(0.2f, 0.7f, 0.4f));
+            if (CountBundles() != baseline) throw new Exception("Mod ShaderLab creation retained a bundle.");
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            if (material != null) UnityEngine.Object.DestroyImmediate(material);
+            Shaders.Release(cg); Shaders.Release(request.Result); request.Cancel();
+            if (target != null) { target.Release(); UnityEngine.Object.DestroyImmediate(target); }
+            if (image != null) UnityEngine.Object.DestroyImmediate(image);
+        }
+    }
+
+    private static void CheckShaderLabPixel(Material material, RenderTexture target, Texture2D image, Color expected)
+    {
+        Graphics.Blit(Texture2D.whiteTexture, target, material, 0);
+        RenderTexture.active = target;
+        image.ReadPixels(new Rect(0, 0, 16, 16), 0, 0); image.Apply();
+        Color pixel = image.GetPixel(8, 8);
+        if (Math.Abs(pixel.r - expected.r) > 0.02f || Math.Abs(pixel.g - expected.g) > 0.02f || Math.Abs(pixel.b - expected.b) > 0.02f)
+            throw new Exception("Mod ShaderLab rendered " + pixel + "; expected " + expected);
     }
 
     private static void CheckCompute(ComputeShader shader)

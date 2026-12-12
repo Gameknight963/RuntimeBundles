@@ -13,6 +13,12 @@
         "requested": "[2.0.48, 2.0.48]",
         "resolved": "2.0.48",
         "contentHash": "vI+Jivcy1/eIFAXC5Kxa9K4OTQIiD69eqOuCh6ulWX7/kGlACKFB/csrSVqt7b08XxoAIMn96tJxLXe3TkDEqg=="
+      },
+      "UnityShaderParser": {
+        "type": "Direct",
+        "requested": "[0.10.0, 0.10.0]",
+        "resolved": "0.10.0",
+        "contentHash": "e6ZfJS29NTZyOxPxdYcgdtDxfLk58e23r/q0MA4iZQ5R0+ATqR6uJHXYPOkuQHviluCCrwvhOLH7NT3yPZ5k6g=="
       }
     }
   }

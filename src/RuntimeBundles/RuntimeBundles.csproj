@@ -15,6 +15,7 @@
     <EmbeddedResource Include="Schemas/*.bin" />
     <EmbeddedResource Include="Licenses/*.txt" />
     <PackageReference Include="AssetsTools.NET" Version="[3.0.5]" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="UnityShaderParser" Version="[0.10.0]" PrivateAssets="all" ExcludeAssets="runtime" />
     <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="[2.0.48]" PrivateAssets="all" />
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityAssembliesDirectory)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(UnityAssembliesDirectory)/UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>

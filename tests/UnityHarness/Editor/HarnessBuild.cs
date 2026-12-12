@@ -75,7 +75,12 @@ public static class HarnessBuild
             assetBundleName = "compute.bundle",
             assetNames = new[] { "Assets/ComputeReference.compute" }
         };
-        if (BuildPipeline.BuildAssetBundles(directory, new[] { definition, bindings, compute },
+        AssetBundleBuild shaderLab = new()
+        {
+            assetBundleName = "shaderlab.bundle",
+            assetNames = new[] { "Assets/ShaderLabReference.shader" }
+        };
+        if (BuildPipeline.BuildAssetBundles(directory, new[] { definition, bindings, compute, shaderLab },
             BuildAssetBundleOptions.UncompressedAssetBundle, BuildTarget.StandaloneWindows64) == null)
             throw new InvalidOperationException("Reference shader bundle build failed.");
     }

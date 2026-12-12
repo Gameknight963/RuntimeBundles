@@ -61,6 +61,8 @@ foreach ($version in $Versions) {
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\ReferenceShader.shader" -Destination "$project\Assets\ReferenceShader.shader" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\BindingsReference.shader" -Destination "$project\Assets\BindingsReference.shader" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\ComputeReference.compute" -Destination "$project\Assets\ComputeReference.compute" -Force
+            Copy-Item -Path "$repo\tests\UnityHarness\ShaderLab*.shader" -Destination "$project\Assets" -Force
+            Copy-Item -LiteralPath "$repo\tests\UnityHarness\Includes" -Destination "$project\Assets" -Recurse -Force
             New-Item -ItemType Directory -Force -Path "$project\Assets\Editor" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\Editor\*.cs" -Destination "$project\Assets\Editor" -Force
             # Replace source copies from older harness runs with the distributable DLL.
@@ -76,6 +78,11 @@ foreach ($version in $Versions) {
             }
             New-Item -ItemType Directory -Force -Path "$project\Assets\StreamingAssets" | Out-Null
             Copy-Item -Path "$repo\tests\FormatChecks\Fixtures\*.mp4" -Destination "$project\Assets\StreamingAssets" -Force
+            Copy-Item -Path "$repo\tests\UnityHarness\ShaderLab*.shader" -Destination "$project\Assets\StreamingAssets" -Force
+            Copy-Item -LiteralPath "$repo\tests\UnityHarness\Includes" -Destination "$project\Assets\StreamingAssets" -Recurse -Force
+            $cgIncludes = Join-Path $UnityRoot "$version\Editor\Data\CGIncludes"
+            if (-not (Test-Path -LiteralPath $cgIncludes)) { $cgIncludes = Join-Path $UnityRoot "$version\Editor\Data\Resources\CGIncludes" }
+            Copy-Item -LiteralPath $cgIncludes -Destination "$project\Assets\StreamingAssets" -Recurse -Force
             Copy-Item -LiteralPath "$repo\tests\FormatChecks\Fixtures\red-blue.mp4" -Destination "$project\Assets\ReferenceVideo.mp4" -Force
             [IO.File]::WriteAllText("$project\Packages\manifest.json", '{"dependencies":{"com.unity.modules.assetbundle":"1.0.0","com.unity.modules.jsonserialize":"1.0.0","com.unity.modules.video":"1.0.0","com.unity.modules.audio":"1.0.0","com.unity.modules.imageconversion":"1.0.0"}}')
             [IO.File]::WriteAllText("$project\ProjectSettings\ProjectVersion.txt", "m_EditorVersion: $version`n")

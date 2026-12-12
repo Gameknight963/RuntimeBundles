@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="Fixtures/*.mp4" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../UnityHarness/ShaderLab*.shader" Link="ShaderLab/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../UnityHarness/Includes/**/*.hlsl" Link="ShaderLab/Includes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/RuntimeBundles/RuntimeBundles.csproj" />
     <PackageReference Include="AssetsTools.NET" Version="3.0.5" />
     <Reference Include="UnityEngine.CoreModule">

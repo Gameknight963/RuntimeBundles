@@ -7,6 +7,30 @@ namespace RuntimeBundles
 {
     public static class Shaders
     {
+        public static Shader CreateShaderLab(string source, ShaderLabOptions options = null)
+        {
+            ShaderLabShader shader = ShaderLab.Parse(source, options);
+            return Create(shader.Definition, shader.Name);
+        }
+
+        public static Shader CreateFromFile(string path, ShaderLabOptions options = null)
+        {
+            ShaderLabShader shader = ShaderLab.ParseFile(path, options);
+            return Create(shader.Definition, shader.Name);
+        }
+
+        public static AssetCreationRequest<Shader> CreateShaderLabAsync(string source, ShaderLabOptions options = null, CancellationToken cancellation = default)
+        {
+            ShaderLabShader shader = ShaderLab.Parse(source, options);
+            return CreateAsync(shader.Definition, shader.Name, cancellation);
+        }
+
+        public static AssetCreationRequest<Shader> CreateFromFileAsync(string path, ShaderLabOptions options = null, CancellationToken cancellation = default)
+        {
+            ShaderLabShader shader = ShaderLab.ParseFile(path, options);
+            return CreateAsync(shader.Definition, shader.Name, cancellation);
+        }
+
         /// <summary>Create a single-pass unlit Shader on Unity's main thread.</summary>
         public static Shader Create(string hlsl, string name = "runtime-shader", string vertexEntry = "Vert", string fragmentEntry = "Frag")
         {
