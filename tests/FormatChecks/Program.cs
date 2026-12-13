@@ -4,6 +4,12 @@ using AssetsTools.NET;
 using AssetsTools.NET.Extra;
 using RuntimeBundles;
 
+if (args.Length == 3 && args[0] == "--native-fallback-probes")
+{
+    FallbackDependencyProbes.FromRuntimeIdentities(args[1], args[2]);
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--fallback-probes")
 {
     FallbackProbeBuilder.Run(args[1], args[2]);

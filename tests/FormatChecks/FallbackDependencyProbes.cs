@@ -10,6 +10,44 @@ float4 Vert(float4 p:POSITION):SV_POSITION { return float4(p.xy * 2 - 1, 0, 1); 
 float4 Frag():SV_Target { return float4(0.2, 0.7, 0.4, 1); }
 ";
 
+    internal static void FromRuntimeIdentities(string inputPath, string directory)
+    {
+        using JsonDocument input = JsonDocument.Parse(File.ReadAllText(inputPath));
+        string version = input.RootElement.GetProperty("unityVersion").GetString()!;
+        Directory.CreateDirectory(directory);
+        List<object> evidence = new();
+        foreach (JsonElement identity in input.RootElement.GetProperty("identities").EnumerateArray())
+        {
+            string label = "native-" + identity.GetProperty("label").GetString();
+            byte[] bytes = ShaderBundleBuilder.Build(version, "RuntimeBundles/DependencyProbe-" + label, new ShaderDefinition
+            { Lod = 600, Passes = new[] { new ShaderPass { Source = Source } } });
+            AssetsManager manager = new();
+            try
+            {
+                using MemoryStream stream = new(bytes);
+                BundleFileInstance bundle = manager.LoadBundleFile(stream, "generated.bundle");
+                AssetsFileInstance file = manager.LoadAssetsFileFromBundle(bundle, 0, false);
+                AssetFileInfo info = file.file.GetAssetsOfType(48).Single();
+                AssetTypeValueField shader = manager.GetBaseField(file, info);
+                shader["m_ParsedForm"]["m_FallbackName"].AsString = identity.GetProperty("shaderName").GetString();
+                file.file.Metadata.Externals.Add(new AssetsFileExternal
+                {
+                    VirtualAssetPathName = "", PathName = identity.GetProperty("filePath").GetString(), Type = 0
+                });
+                AssetTypeValueField pointer = ValueBuilder.DefaultValueFieldFromArrayTemplate(shader["m_Dependencies"]["Array"]);
+                pointer["m_FileID"].AsInt = 1;
+                pointer["m_PathID"].AsLong = identity.GetProperty("pathId").GetInt64();
+                shader["m_Dependencies"]["Array"].Children.Add(pointer);
+                info.SetNewData(shader.WriteToByteArray());
+                Evidence(label, file, shader, evidence);
+                Save(bundle, file, directory, label, false);
+            }
+            finally { manager.UnloadAll(); }
+        }
+        File.WriteAllText(Path.Combine(directory, "native-dependency-experiments.json"), JsonSerializer.Serialize(evidence, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Path.Combine(directory, "native-identities-used.json"), input.RootElement.GetRawText());
+    }
+
     internal static void Run(string version, string directory)
     {
         AssetsManager manager = new();

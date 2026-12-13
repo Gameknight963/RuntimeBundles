@@ -7,11 +7,16 @@ param(
     [ValidateSet('d3d11', 'd3d12')][string]$GraphicsApi = 'd3d11',
     [ValidateSet('Mono', 'IL2CPP')][string]$ScriptingBackend = 'Mono',
     [switch]$SkipBuild,
-    [switch]$FallbackOnly
+    [switch]$FallbackOnly,
+    [switch]$NativeIdentity
 )
 $ErrorActionPreference = 'Stop'
 $ScriptingBackend = if ($ScriptingBackend -ieq 'IL2CPP') { 'IL2CPP' } else { 'Mono' }
 $GraphicsApi = $GraphicsApi.ToLowerInvariant()
+if ($NativeIdentity -and ($ScriptingBackend -ne 'Mono' -or $Versions.Count -ne 1 -or $Versions[0] -ne '2022.3.62f3')) {
+    throw 'The native identity probe currently supports only the examined 2022.3.62f3 Mono player.'
+}
+if ($NativeIdentity) { $FallbackOnly = $true }
 $repo = Split-Path -Parent $PSScriptRoot
 $artifactRoot = Join-Path $repo 'artifacts'
 if ($ScriptingBackend -eq 'IL2CPP') { $artifactRoot = Join-Path $artifactRoot 'il2cpp' }
@@ -108,9 +113,28 @@ foreach ($version in $Versions) {
         Write-Host "[$version] Running in-memory bundle tests..."
         $playerArguments = @('-batchmode', "-force-$GraphicsApi", '-logFile', "$runRoot\player.log", '--results', $report)
         if ($FallbackOnly) { $playerArguments += '--fallback-only' }
+        if ($NativeIdentity) { $playerArguments += '--native-identity' }
         $playerCode = Invoke-TimedProcess $player $playerArguments $PlayerTimeoutSeconds
         if (-not (Test-Path -LiteralPath $report)) { throw "Player exited $playerCode without a report; see $runRoot\player.log" }
         $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+        if ($NativeIdentity) {
+            if ($playerCode -ne 0 -or -not $result.passed) { throw "Native identity discovery failed; see $report" }
+            if (@($result.cases | Where-Object { $_.name -eq 'native-shader-identity' -and $_.passed }).Count -ne 1) {
+                throw "Player did not execute the native identity probe; rebuild the harness. See $report"
+            }
+            $playerDirectory = Split-Path -Parent $player
+            & dotnet "$repo\tests\FormatChecks\bin\Debug\net9.0\FormatChecks.dll" --native-fallback-probes (Join-Path $playerDirectory 'native-shader-identities.json') (Join-Path $playerDirectory 'fallback-probes')
+            if ($LASTEXITCODE -ne 0) { throw 'Native identity fallback bundle generation failed.' }
+            $report = Join-Path $runRoot ('results-native-links-' + [Guid]::NewGuid().ToString('N') + '.json')
+            Write-Host "[$version] Checking fallback bundles built from live shader identities..."
+            $playerArguments = @('-batchmode', "-force-$GraphicsApi", '-logFile', "$runRoot\native-links.log", '--results', $report, '--fallback-only', '--native-identity', '--native-links')
+            $playerCode = Invoke-TimedProcess $player $playerArguments $PlayerTimeoutSeconds
+            if (-not (Test-Path -LiteralPath $report)) { throw "Player exited $playerCode without a native link report; see $runRoot\native-links.log" }
+            $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+            if (@($result.cases | Where-Object { $_.name -like 'fallback-native-*' -and $_.passed }).Count -ne 3) {
+                throw "Native fallback rendering checks did not all pass; see $report"
+            }
+        }
         $row.report = $report
         $expectedApi = if ($GraphicsApi -eq 'd3d11') { 'Direct3D11' } else { 'Direct3D12' }
         $row.passed = ($playerCode -eq 0 -and $result.passed -and $result.unityVersion -eq $version -and $result.graphicsApi -eq $expectedApi -and $result.scriptingBackend -eq $ScriptingBackend -and $result.cases.Count -gt 0)

@@ -43,6 +43,8 @@ public static class FallbackVerification
             AssetBundle standard = Load(Path.Combine(root, "shader-reference", "fallback-standard.bundle"), bundles);
             Material receiver = standard.LoadAsset<Material>("assets/fallbackreceiver.mat");
             Require(receiver != null && Shader.Find("Standard") != null, "Standard fallback is not available through Shader.Find.");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--native-identity") >= 0)
+                NativeShaderIdentityProbe.Run(results, targetShader, foundTarget, Shader.Find("Standard"));
             scene = new ShadowScene(receiver);
             yield return null;
             setup.passed = true;
@@ -50,6 +52,18 @@ public static class FallbackVerification
                 targetShader.GetInstanceID() + ", found ID=" + foundTarget.GetInstanceID() + ".";
             yield return Check(results, scene, reference.LoadAsset<Shader>("assets/fallbackreference.shader"), "fallback-editor-custom", false, true, false);
             yield return Check(results, scene, standard.LoadAsset<Shader>("assets/fallbackstandardreference.shader"), "fallback-editor-standard", true, true, false);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--native-links") >= 0)
+            {
+                foreach (string name in new[] { "bundle-target", "find-target", "find-standard" })
+                {
+                    string path = Path.Combine(root, "fallback-probes", "fallback-dependency-native-" + name + ".bundle");
+                    AssetBundle probe = AssetBundle.LoadFromMemory(File.ReadAllBytes(path));
+                    Require(probe != null, "Native identity experiment bundle did not load: " + name);
+                    bundles.Add(probe);
+                    yield return Check(results, scene, probe.LoadAsset<Shader>("assets/runtime.shader"),
+                        "fallback-native-" + name, name == "find-standard", true, false);
+                }
+            }
             foreach (string name in new[] { "custom", "standard", "none" })
             {
                 AssetBundle probe = AssetBundle.LoadFromMemory(File.ReadAllBytes(Path.Combine(root, "fallback-probes", "fallback-name-" + name + ".bundle")));
