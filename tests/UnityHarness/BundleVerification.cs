@@ -9,6 +9,8 @@ using UnityEngine;
 
 public sealed class BundleVerification : MonoBehaviour
 {
+    public Shader fallbackFindTarget;
+    public Shader fallbackFindStandard;
     [Serializable] public sealed class CaseResult
     {
         public string name;
@@ -45,6 +47,12 @@ public sealed class BundleVerification : MonoBehaviour
 #endif
             startedUtc = DateTime.UtcNow.ToString("O")
         };
+        if (Environment.GetCommandLineArgs().Contains("--fallback-only"))
+        {
+            yield return FallbackVerification.Run(result);
+            WriteResult(result, resultPath);
+            yield break;
+        }
         TextAssetData[][] cases = new[]
         {
             new[] { Text("assets/hello.txt", "hello", "Generated inside a standalone player") },
@@ -173,6 +181,12 @@ public sealed class BundleVerification : MonoBehaviour
             result.cases.Add(shaderLab);
             yield return ShaderLabVerification.Run(shaderLab, mode);
         }
+        yield return FallbackVerification.Run(result);
+        WriteResult(result, resultPath);
+    }
+
+    private static void WriteResult(RunResult result, string resultPath)
+    {
         result.passed = result.cases.All(c => c.passed);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(resultPath)));
         File.WriteAllText(resultPath, JsonUtility.ToJson(result, true));

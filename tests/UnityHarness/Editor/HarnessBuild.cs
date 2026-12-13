@@ -31,7 +31,9 @@ public static class HarnessBuild
                 throw new InvalidOperationException("Reference video bundle build failed.");
         }
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        new GameObject("BundleVerification").AddComponent<BundleVerification>();
+        BundleVerification verifier = new GameObject("BundleVerification").AddComponent<BundleVerification>();
+        verifier.fallbackFindTarget = AssetDatabase.LoadAssetAtPath<Shader>("Assets/FallbackTarget.shader");
+        verifier.fallbackFindStandard = Shader.Find("Standard");
         EditorSceneManager.SaveScene(scene, "Assets/Verification.unity");
         PlayerSettings.companyName = "RuntimeBundles";
         PlayerSettings.productName = "RuntimeBundlesVerification";
@@ -80,7 +82,16 @@ public static class HarnessBuild
             assetBundleName = "shaderlab.bundle",
             assetNames = new[] { "Assets/ShaderLabReference.shader" }
         };
-        if (BuildPipeline.BuildAssetBundles(directory, new[] { definition, bindings, compute, shaderLab },
+        Material receiver = new(Shader.Find("Standard"));
+        receiver.SetFloat("_Glossiness", 0);
+        if (AssetDatabase.LoadAssetAtPath<Material>("Assets/FallbackReceiver.mat") != null)
+            AssetDatabase.DeleteAsset("Assets/FallbackReceiver.mat");
+        AssetDatabase.CreateAsset(receiver, "Assets/FallbackReceiver.mat");
+        QualitySettings.shadows = ShadowQuality.All;
+        AssetBundleBuild fallbackTarget = new() { assetBundleName = "fallback-target.bundle", assetNames = new[] { "Assets/FallbackTarget.shader" } };
+        AssetBundleBuild fallback = new() { assetBundleName = "fallback-reference.bundle", assetNames = new[] { "Assets/FallbackReference.shader" } };
+        AssetBundleBuild standard = new() { assetBundleName = "fallback-standard.bundle", assetNames = new[] { "Assets/FallbackStandardReference.shader", "Assets/FallbackReceiver.mat" } };
+        if (BuildPipeline.BuildAssetBundles(directory, new[] { definition, bindings, compute, shaderLab, fallbackTarget, fallback, standard },
             BuildAssetBundleOptions.UncompressedAssetBundle, BuildTarget.StandaloneWindows64) == null)
             throw new InvalidOperationException("Reference shader bundle build failed.");
     }

@@ -6,7 +6,8 @@ param(
     [int]$PlayerTimeoutSeconds = 90,
     [ValidateSet('d3d11', 'd3d12')][string]$GraphicsApi = 'd3d11',
     [ValidateSet('Mono', 'IL2CPP')][string]$ScriptingBackend = 'Mono',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$FallbackOnly
 )
 $ErrorActionPreference = 'Stop'
 $ScriptingBackend = if ($ScriptingBackend -ieq 'IL2CPP') { 'IL2CPP' } else { 'Mono' }
@@ -20,6 +21,8 @@ if (-not $SkipBuild) {
     Write-Host 'Building runtime library and dependencies...'
     & dotnet build "$repo\src\RuntimeBundles\RuntimeBundles.csproj" --configuration Release --output $libraryOutput --nologo -p:CopyLocalLockFileAssemblies=true -p:UseSharedCompilation=false
     if ($LASTEXITCODE -ne 0) { throw 'Runtime library build failed.' }
+    & dotnet build "$repo\tests\FormatChecks\FormatChecks.csproj" --nologo -p:UseSharedCompilation=false
+    if ($LASTEXITCODE -ne 0) { throw 'Format check tools build failed.' }
 }
 
 function Invoke-TimedProcess {
@@ -62,6 +65,7 @@ foreach ($version in $Versions) {
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\BindingsReference.shader" -Destination "$project\Assets\BindingsReference.shader" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\ComputeReference.compute" -Destination "$project\Assets\ComputeReference.compute" -Force
             Copy-Item -Path "$repo\tests\UnityHarness\ShaderLab*.shader" -Destination "$project\Assets" -Force
+            Copy-Item -Path "$repo\tests\UnityHarness\Fallback*.shader" -Destination "$project\Assets" -Force
             Copy-Item -LiteralPath "$repo\tests\UnityHarness\Includes" -Destination "$project\Assets" -Recurse -Force
             New-Item -ItemType Directory -Force -Path "$project\Assets\Editor" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\Editor\*.cs" -Destination "$project\Assets\Editor" -Force
@@ -96,11 +100,15 @@ foreach ($version in $Versions) {
                 }
                 throw "Unity build exited $buildCode; see $runRoot\build.log"
             }
+            & dotnet "$repo\tests\FormatChecks\bin\Debug\net9.0\FormatChecks.dll" --fallback-probes $version (Join-Path (Split-Path -Parent $player) 'fallback-probes')
+            if ($LASTEXITCODE -ne 0) { throw 'Fallback probe generation failed.' }
         }
         if (-not (Test-Path -LiteralPath $player)) { throw "Verification player missing: $player" }
         $report = Join-Path $runRoot ('results-' + [Guid]::NewGuid().ToString('N') + '.json')
         Write-Host "[$version] Running in-memory bundle tests..."
-        $playerCode = Invoke-TimedProcess $player @('-batchmode', "-force-$GraphicsApi", '-logFile', "$runRoot\player.log", '--results', $report) $PlayerTimeoutSeconds
+        $playerArguments = @('-batchmode', "-force-$GraphicsApi", '-logFile', "$runRoot\player.log", '--results', $report)
+        if ($FallbackOnly) { $playerArguments += '--fallback-only' }
+        $playerCode = Invoke-TimedProcess $player $playerArguments $PlayerTimeoutSeconds
         if (-not (Test-Path -LiteralPath $report)) { throw "Player exited $playerCode without a report; see $runRoot\player.log" }
         $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
         $row.report = $report
