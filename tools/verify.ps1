@@ -13,8 +13,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $ScriptingBackend = if ($ScriptingBackend -ieq 'IL2CPP') { 'IL2CPP' } else { 'Mono' }
 $GraphicsApi = $GraphicsApi.ToLowerInvariant()
-if ($NativeIdentity -and ($ScriptingBackend -ne 'Mono' -or $Versions.Count -ne 1 -or $Versions[0] -ne '2022.3.62f3')) {
-    throw 'The native identity probe currently supports only the examined 2022.3.62f3 Mono player.'
+if ($NativeIdentity -and ($ScriptingBackend -ne 'Mono' -or @($Versions | Where-Object { $_ -notin @('2021.3.35f1', '2022.3.62f3') }).Count -ne 0)) {
+    throw 'The native identity probe currently supports only the examined 2021.3.35f1 and 2022.3.62f3 Mono players.'
 }
 if ($NativeIdentity) { $FallbackOnly = $true }
 $repo = Split-Path -Parent $PSScriptRoot

@@ -7,10 +7,34 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 
-// Research probe for one exact player binary. These offsets are not a supported runtime API.
+// Research probe for exact player binaries. These offsets are not a supported runtime API.
 public static class NativeShaderIdentityProbe
 {
-    private const string PlayerHash = "DC005461655B67912029EEA6BCC303FE244C3A336E2046107F934B901AB9CE2B";
+    private sealed class NativeProfile
+    {
+        public string playerHash;
+        public int managerRva;
+        public int lookupRva;
+        public int pathsOffset;
+    }
+
+    private static NativeProfile Profile(string version)
+    {
+        switch (version)
+        {
+            case "2021.3.35f1": return new NativeProfile
+            {
+                playerHash = "931018C362B34DDFCD5BFA8BCD873F036BF7475D9AE08453AEEA6B4D4AF3EFBB",
+                managerRva = 0x1b41268, lookupRva = 0x6924d0, pathsOffset = 0x1d8
+            };
+            case "2022.3.62f3": return new NativeProfile
+            {
+                playerHash = "DC005461655B67912029EEA6BCC303FE244C3A336E2046107F934B901AB9CE2B",
+                managerRva = 0x1d34f10, lookupRva = 0x7fe400, pathsOffset = 0x208
+            };
+            default: throw new InvalidOperationException("No examined native profile for Unity " + version);
+        }
+    }
 
     [StructLayout(LayoutKind.Explicit, Size = 16)]
     private struct Identifier
@@ -50,22 +74,24 @@ public static class NativeShaderIdentityProbe
         results.cases.Add(test);
         try
         {
-            Require(Application.unityVersion == "2022.3.62f3" && IntPtr.Size == 8, "Probe requires the examined Windows x64 2022.3.62f3 player.");
+            Require(IntPtr.Size == 8 && Application.platform == RuntimePlatform.WindowsPlayer, "Probe requires an examined Windows x64 player.");
+            NativeProfile profile = Profile(Application.unityVersion);
             ProcessModule module = FindPlayer();
             using FileStream input = File.OpenRead(module.FileName);
             using SHA256 hash = SHA256.Create();
-            Require(BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "") == PlayerHash, "UnityPlayer.dll differs from the examined binary; refusing native calls.");
+            Require(BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "") == profile.playerHash, "UnityPlayer.dll differs from the examined binary; refusing native calls.");
 
-            IntPtr manager = Marshal.ReadIntPtr(IntPtr.Add(module.BaseAddress, 0x1d34f10));
+            IntPtr manager = Marshal.ReadIntPtr(IntPtr.Add(module.BaseAddress, profile.managerRva));
             Require(manager != IntPtr.Zero, "PersistentManager is unavailable.");
             IntPtr remapper = Marshal.ReadIntPtr(manager, 0x58);
             // Remapper::InstanceIDToSerializedObjectIdentifier works without a serialization context.
             // InstanceIDToLocalSerializedObjectIdentifier assumes an active context and crashes without one.
-            GlobalLookup global = Marshal.GetDelegateForFunctionPointer<GlobalLookup>(IntPtr.Add(module.BaseAddress, 0x7fe400));
+            GlobalLookup global = Marshal.GetDelegateForFunctionPointer<GlobalLookup>(IntPtr.Add(module.BaseAddress, profile.lookupRva));
+            IntPtr paths = Marshal.ReadIntPtr(manager, profile.pathsOffset);
             Evidence evidence = new() { unityVersion = Application.unityVersion };
-            evidence.identities.Add(Lookup("bundle-target", bundled, manager, remapper, global));
-            evidence.identities.Add(Lookup("find-target", found, manager, remapper, global));
-            evidence.identities.Add(Lookup("find-standard", standard, manager, remapper, global));
+            evidence.identities.Add(Lookup("bundle-target", bundled, paths, remapper, global));
+            evidence.identities.Add(Lookup("find-target", found, paths, remapper, global));
+            evidence.identities.Add(Lookup("find-standard", standard, paths, remapper, global));
 
             // The fixture is only an independent oracle. Lookup itself receives an Object, not a file.
             string root = Path.GetDirectoryName(Application.dataPath);
@@ -96,16 +122,15 @@ public static class NativeShaderIdentityProbe
         catch (Exception error) { test.error = error.ToString(); UnityEngine.Debug.LogException(error); }
     }
 
-    private static Identity Lookup(string label, Shader shader, IntPtr manager, IntPtr remapper, GlobalLookup global)
+    private static Identity Lookup(string label, Shader shader, IntPtr paths, IntPtr remapper, GlobalLookup global)
     {
         Require(shader != null, "Shader is unavailable: " + label);
         int instanceId = shader.GetInstanceID();
         Require(global(remapper, instanceId, out Identifier identifier), "Object has no persistent identity: " + label);
         Require(identifier.file >= 0 && identifier.file < 4096, "Unexpected persistent file index.");
 
-        // PathIDToPathNameInternal indexes a table of 40-byte core::string values at manager+0x208.
+        // PathIDToPathNameInternal indexes a table of 40-byte core::string values.
         // Read the existing string instead of constructing an owning C++ string across the interop boundary.
-        IntPtr paths = Marshal.ReadIntPtr(manager, 0x208);
         IntPtr text = IntPtr.Add(paths, checked(identifier.file * 40));
         bool small = Marshal.ReadByte(text, 0x20) == 1;
         long length = small ? 24 - (sbyte)Marshal.ReadByte(text, 0x18) : Marshal.ReadInt64(text, 0x10);
