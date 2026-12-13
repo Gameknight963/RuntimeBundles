@@ -18,6 +18,7 @@ float4 Frag():SV_Target { return float4(0.2, 0.7, 0.4, 1); }
         Build(version, directory, "standard", "Standard");
         foreach (string name in new[] { "fallback-target", "fallback-reference", "fallback-standard" })
             Inspect(Path.Combine(directory, "..", "shader-reference", name + ".bundle"), Path.Combine(directory, name + ".metadata.json"));
+        FallbackDependencyProbes.Run(version, directory);
     }
 
     private static void Inspect(string path, string output)

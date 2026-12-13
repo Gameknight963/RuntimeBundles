@@ -57,6 +57,18 @@ public static class FallbackVerification
                 bundles.Add(probe);
                 yield return Check(results, scene, probe.LoadAsset<Shader>("assets/runtime.shader"), "fallback-name-only-" + name, name == "standard", false, name == "none");
             }
+            foreach (string name in new[] { "custom-linked", "custom-deps-only", "custom-wrong-name", "custom-external-only", "standard-direct", "standard-closure",
+                "editor-no-shader-deps", "editor-no-name", "editor-no-bundle-deps", "local-minimal", "local-preloaded" })
+            {
+                AssetBundle probe = AssetBundle.LoadFromMemory(File.ReadAllBytes(Path.Combine(root, "fallback-probes", "fallback-dependency-" + name + ".bundle")));
+                Require(probe != null, "Dependency experiment bundle did not load: " + name);
+                bundles.Add(probe);
+                bool editor = name.StartsWith("editor-", StringComparison.Ordinal);
+                string address = editor ? "assets/fallbackreference.shader" : "assets/runtime.shader";
+                bool linked = name == "custom-linked" || name == "editor-no-bundle-deps" || name == "standard-direct" || name == "standard-closure" || name.StartsWith("local-", StringComparison.Ordinal);
+                yield return Check(results, scene, probe.LoadAsset<Shader>(address), "fallback-dependency-" + name,
+                    name.StartsWith("standard-", StringComparison.Ordinal), linked, !linked);
+            }
         }
         finally
         {
