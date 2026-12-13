@@ -51,7 +51,7 @@ internal static class ShaderLabFormatChecks
         Reject<NotSupportedException>(() => ShaderLab.Parse(source.Replace("ColorMask 0", "ColorMask RGBA 0")), "Separate render-target", require);
         Reject<NotSupportedException>(() => ShaderLab.Parse(source.Replace("Cull Off", "Blend 0 One Zero")), "Separate render-target", require);
         Reject<NotSupportedException>(() => ShaderLab.Parse(source.Replace("#pragma vertex Vert", "#pragma surface surf Standard")), "Surface", require);
-        Reject<NotSupportedException>(() => ShaderLab.Parse(source.Replace("Fallback Off", "Fallback \"Diffuse\"")), "Fallback", require);
+        require(ShaderLab.Parse(source.Replace("Fallback Off", "Fallback \"Diffuse\"")).Definition.Fallback == "Diffuse", "ShaderLab fallback name");
         Reject<NotSupportedException>(() => ShaderLab.Parse("Shader \"grab\" { SubShader { GrabPass {} } }"), "GrabPass", require);
         Reject<NotSupportedException>(() => ShaderLab.Parse("Shader \"use\" { SubShader { UsePass \"Other/BASE\" } }"), "UsePass", require);
         Reject<NotSupportedException>(() => ShaderLab.Parse(source.Replace("#pragma target 4.0", "#pragma target 5.0")), "target", require);

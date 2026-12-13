@@ -16,9 +16,35 @@ float4 Frag():SV_Target { return float4(0.2, 0.7, 0.4, 1); }
         Build(version, directory, "none", "");
         Build(version, directory, "custom", "RuntimeBundles/FallbackTarget");
         Build(version, directory, "standard", "Standard");
+        BuildRuntimeFallback(version, directory, "custom", "RuntimeBundles/FallbackTarget");
+        BuildRuntimeFallback(version, directory, "standard", "Standard");
+        BuildRuntimeFallback(version, directory, "missing", "RuntimeBundles/MissingFallback");
+        BuildRuntimeFallback(version, directory, "off", null);
         foreach (string name in new[] { "fallback-target", "fallback-reference", "fallback-standard" })
             Inspect(Path.Combine(directory, "..", "shader-reference", name + ".bundle"), Path.Combine(directory, name + ".metadata.json"));
         FallbackDependencyProbes.Run(version, directory);
+    }
+
+    private static void BuildRuntimeFallback(string version, string directory, string label, string? fallback)
+    {
+        string directive = fallback == null ? "Fallback Off" : "Fallback \"" + fallback + "\"";
+        string source = "Shader \"RuntimeBundles/RuntimeFallback-" + label + "\" { SubShader { LOD 600 Cull Off ZWrite Off ZTest Always Pass { HLSLPROGRAM\n" +
+            "#pragma vertex Vert\n#pragma fragment Frag\n#pragma target 4.0\n" + Source + "\nENDHLSL } } " + directive + " }";
+        byte[] bytes = ShaderBundleBuilder.BuildShaderLab(version, source);
+        AssetsManager manager = new();
+        try
+        {
+            using MemoryStream input = new(bytes);
+            BundleFileInstance bundle = manager.LoadBundleFile(input, "runtime-fallback.bundle");
+            AssetsFileInstance file = manager.LoadAssetsFileFromBundle(bundle, 0, false);
+            AssetTypeValueField shader = manager.GetBaseField(file, file.file.GetAssetsOfType(48).Single());
+            if (file.file.Metadata.Externals.Count != 0 || shader["m_Dependencies"]["Array"].Children.Count != 0)
+                throw new Exception("Runtime fallback must not require serialized references.");
+            if (shader["m_ShaderIsBaked"].AsBool != (fallback == null) || shader["m_ParsedForm"]["m_FallbackName"].AsString != (fallback ?? ""))
+                throw new Exception("Runtime fallback flags or name were not serialized correctly.");
+        }
+        finally { manager.UnloadAll(); }
+        File.WriteAllBytes(Path.Combine(directory, "fallback-runtime-" + label + ".bundle"), bytes);
     }
 
     private static void Inspect(string path, string output)

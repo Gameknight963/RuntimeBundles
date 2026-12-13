@@ -35,6 +35,8 @@ namespace RuntimeBundles
             if (definition.Passes == null || definition.Passes.Length == 0) throw new ArgumentException("At least one pass is required.", nameof(definition));
             if (definition.Properties == null || definition.Keywords == null || definition.Tags == null) throw new ArgumentException("Properties, keywords, and tags are required.", nameof(definition));
             if (definition.Lod < 0) throw new ArgumentOutOfRangeException(nameof(definition), "LOD cannot be negative.");
+            if (!string.IsNullOrEmpty(definition.Fallback) && (string.IsNullOrWhiteSpace(definition.Fallback) || definition.Fallback.IndexOf('\0') >= 0))
+                throw new ArgumentException("Fallback must name a shader.", nameof(definition));
             if (definition.RenderQueue < -1 || definition.RenderQueue > 5000) throw new ArgumentOutOfRangeException(nameof(definition), "Render queue must be -1 or between 0 and 5000.");
             if (definition.Keywords.Length > 8) throw new ArgumentException("At most eight independent keywords are supported (256 variants per pass).", nameof(definition));
             HashSet<string> uniqueKeywords = new(StringComparer.Ordinal);
@@ -49,6 +51,7 @@ namespace RuntimeBundles
             shader["m_Name"].AsString = name;
             AssetTypeValueField parsed = shader["m_ParsedForm"];
             parsed["m_Name"].AsString = name;
+            parsed["m_FallbackName"].AsString = definition.Fallback ?? "";
             foreach (string keyword in definition.Keywords) Append(parsed["m_KeywordNames"]).AsString = keyword;
             parsed["m_KeywordFlags"]["Array"].AsByteArray = new byte[definition.Keywords.Length];
             HashSet<string> propertyNames = new(StringComparer.Ordinal);
@@ -124,7 +127,8 @@ namespace RuntimeBundles
             Append(Append(shader["decompressedLengths"])).AsUInt = (uint)programs.Length;
             shader["compressedBlob"]["Array"].AsByteArray = compressed;
             Append(shader["stageCounts"]).AsUInt = (uint)stageCount;
-            shader["m_ShaderIsBaked"].AsBool = true;
+            // Unbaked shaders resolve fallback names against loaded shaders at runtime.
+            shader["m_ShaderIsBaked"].AsBool = string.IsNullOrEmpty(definition.Fallback);
             return BundleWriter.Build(unityVersion, "runtime-shader-" + Guid.NewGuid().ToString("N"),
                 new[] { Address }, new[] { shader.WriteToByteArray() }, 48, type);
         }

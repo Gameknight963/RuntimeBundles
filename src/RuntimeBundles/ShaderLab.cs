@@ -30,12 +30,11 @@ namespace RuntimeBundles
                 throw new FormatException(settings.SourcePath + ": Unexpected content after the Shader block.");
             if (settings.SubShaderIndex < 0 || settings.SubShaderIndex >= shader.SubShaders.Count)
                 throw new ArgumentOutOfRangeException(nameof(options), "SubShaderIndex does not select an existing SubShader.");
-            if (!string.IsNullOrEmpty(shader.Fallback)) throw Unsupported(shader, "Fallback dependencies; remove Fallback or use Fallback Off");
             if (shader.Dependencies.Count != 0) throw Unsupported(shader, "Shader dependencies");
             SL.SubShaderNode subshader = shader.SubShaders[settings.SubShaderIndex];
             if (subshader.ProgramBlocks.Count != 0) throw Unsupported(subshader, "Surface Shader generation; supply explicit vertex/fragment Pass blocks");
             if (subshader.Passes.Count == 0) throw Unsupported(subshader, "SubShaders without explicit programmable passes");
-            ShaderDefinition definition = new() { Properties = shader.Properties.Select(ConvertProperty).ToArray() };
+            ShaderDefinition definition = new() { Properties = shader.Properties.Select(ConvertProperty).ToArray(), Fallback = shader.Fallback };
             ShaderPass inherited = NewPass();
             ApplyCommands(subshader.Commands, inherited, definition);
             List<string> keywords = new();

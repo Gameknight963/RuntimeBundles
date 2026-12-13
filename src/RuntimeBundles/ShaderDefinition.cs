@@ -13,6 +13,7 @@ namespace RuntimeBundles
         public int RenderQueue { get; set; } = -1;
         public Dictionary<string, string> Tags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public int Lod { get; set; }
+        public string Fallback { get; set; }
 
         internal ShaderDefinition Snapshot()
         {
@@ -22,7 +23,7 @@ namespace RuntimeBundles
             for (int i = 0; i < passes.Length; i++) passes[i] = Passes[i]?.Snapshot();
             for (int i = 0; i < properties.Length; i++) properties[i] = Properties[i]?.Snapshot();
             return new ShaderDefinition { Passes = passes, Properties = properties, Keywords = (string[])Keywords.Clone(), RenderQueue = RenderQueue,
-                Tags = new Dictionary<string, string>(Tags, StringComparer.OrdinalIgnoreCase), Lod = Lod };
+                Tags = new Dictionary<string, string>(Tags, StringComparer.OrdinalIgnoreCase), Lod = Lod, Fallback = Fallback };
         }
     }
 
