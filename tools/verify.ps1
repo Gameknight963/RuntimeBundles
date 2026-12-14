@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Force -Path $artifactRoot | Out-Null
 if (-not $SkipBuild) {
     $libraryOutput = Join-Path $artifactRoot 'runtime-library'
     Write-Host 'Building runtime library and dependencies...'
-    & dotnet build "$repo\src\RuntimeBundles\RuntimeBundles.csproj" --configuration Release --output $libraryOutput --nologo -p:CopyLocalLockFileAssemblies=true -p:UseSharedCompilation=false
+    & dotnet build "$repo\RuntimeBundles\RuntimeBundles.csproj" --configuration Release --output $libraryOutput --nologo -p:CopyLocalLockFileAssemblies=true -p:UseSharedCompilation=false
     if ($LASTEXITCODE -ne 0) { throw 'Runtime library build failed.' }
     & dotnet build "$repo\tests\FormatChecks\FormatChecks.csproj" --nologo -p:UseSharedCompilation=false
     if ($LASTEXITCODE -ne 0) { throw 'Format check tools build failed.' }
@@ -70,7 +70,7 @@ foreach ($version in $Versions) {
             New-Item -ItemType Directory -Force -Path "$project\Assets\Editor" | Out-Null
             Copy-Item -Path "$repo\tests\UnityHarness\Editor\*.cs" -Destination "$project\Assets\Editor" -Force
             # Replace source copies from older harness runs with the distributable DLL.
-            foreach ($sourceFile in (Get-ChildItem -LiteralPath "$repo\src\RuntimeBundles" -Filter '*.cs' -File)) {
+            foreach ($sourceFile in (Get-ChildItem -LiteralPath "$repo\RuntimeBundles" -Filter '*.cs' -File)) {
                 $copiedSource = Join-Path "$project\Assets\RuntimeBundles" $sourceFile.Name
                 foreach ($oldFile in @($copiedSource, "$copiedSource.meta")) {
                     if (Test-Path -LiteralPath $oldFile) { Remove-Item -LiteralPath $oldFile -Force }

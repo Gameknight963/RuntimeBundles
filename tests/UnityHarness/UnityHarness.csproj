@@ -6,7 +6,7 @@
     <UnityManaged>C:/Program Files/Unity/Hub/Editor/$(UnityVersion)/Editor/Data/Managed</UnityManaged>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/RuntimeBundles/RuntimeBundles.csproj" />
+    <ProjectReference Include="../../RuntimeBundles/RuntimeBundles.csproj" />
     <Reference Include="$(UnityManaged)/UnityEngine/UnityEngine.*.dll" />
     <Reference Include="$(UnityManaged)/UnityEngine/UnityEditor.*.dll" />
   </ItemGroup>

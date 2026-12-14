@@ -14,7 +14,7 @@
     <UnityAssembliesDirectory Condition="'$(Il2CppInteropDirectory)' != ''">$(Il2CppInteropDirectory)</UnityAssembliesDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/RuntimeBundles/RuntimeBundles.csproj" />
+    <ProjectReference Include="../../RuntimeBundles/RuntimeBundles.csproj" />
     <PackageDownload Include="LavaGang.MelonLoader" Version="[0.7.3]" />
     <Reference Include="MelonLoader">
       <HintPath>$(NuGetPackageRoot)lavagang.melonloader/0.7.3/lib/$(MelonFramework)/MelonLoader.dll</HintPath>
